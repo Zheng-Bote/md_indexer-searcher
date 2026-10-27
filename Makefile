@@ -32,10 +32,14 @@ desktop-dev: desktop-sidecars
 desktop: desktop-sidecars
 	npm --prefix $(DESKTOP_DIR) run tauri build
 
+# Builds all Go binaries and the release build of the desktop app.
+all: build search api ai desktop
+
 # Installs the launcher and icons for the current user, so Wayland compositors show the app icon
 # (also for `desktop-dev`); Exec points to the release binary built by `make desktop`.
 XDG_DATA_HOME ?= $(HOME)/.local/share
 DESKTOP_ICONS := $(DESKTOP_DIR)/src-tauri/icons
+DESKTOP_EXEC ?= $(CURDIR)/$(DESKTOP_DIR)/src-tauri/target/release/md-indexer-desktop
 
 desktop-launcher:
 	install -Dm644 $(DESKTOP_ICONS)/32x32.png $(XDG_DATA_HOME)/icons/hicolor/32x32/apps/md-indexer-desktop.png
@@ -44,7 +48,19 @@ desktop-launcher:
 	install -Dm644 $(DESKTOP_ICONS)/icon.png $(XDG_DATA_HOME)/icons/hicolor/512x512/apps/md-indexer-desktop.png
 	install -Dm644 $(DESKTOP_ICONS)/app-icon.svg $(XDG_DATA_HOME)/icons/hicolor/scalable/apps/md-indexer-desktop.svg
 	mkdir -p $(XDG_DATA_HOME)/applications
-	sed 's|^Exec=.*|Exec=$(CURDIR)/$(DESKTOP_DIR)/src-tauri/target/release/md-indexer-desktop|' \
+	sed 's|^Exec=.*|Exec=$(DESKTOP_EXEC)|' \
 		$(DESKTOP_DIR)/src-tauri/md-indexer-desktop.desktop > $(XDG_DATA_HOME)/applications/md-indexer-desktop.desktop
 	-update-desktop-database $(XDG_DATA_HOME)/applications
 	-kbuildsycoca6 --noincremental 2>/dev/null
+
+# Installs all binaries for the current user (Linux) plus menu entry and desktop shortcut for the
+# desktop app. md-indexer and md-api lie next to md-indexer-desktop, where Tauri resolves its sidecars.
+PREFIX ?= $(HOME)/.local
+BINDIR := $(PREFIX)/bin
+DESKTOP_SHORTCUT_DIR ?= $(shell xdg-user-dir DESKTOP 2>/dev/null || echo $(HOME)/Desktop)
+
+install: all
+	install -Dm755 -t $(BINDIR) bin/md-indexer bin/md-search bin/md-api bin/md-ai \
+		$(DESKTOP_DIR)/src-tauri/target/release/md-indexer-desktop
+	$(MAKE) desktop-launcher DESKTOP_EXEC=$(BINDIR)/md-indexer-desktop
+	install -Dm755 $(XDG_DATA_HOME)/applications/md-indexer-desktop.desktop $(DESKTOP_SHORTCUT_DIR)/md-indexer-desktop.desktop

@@ -145,6 +145,8 @@ make ai       # md-ai (grounded AI assistant)
 make desktop-dev   # build md-indexer + md-api as sidecars and start the app in dev mode
 make desktop       # build installable bundles
 make desktop-launcher  # install launcher + icon into ~/.local/share (Linux)
+make all      # all Go binaries + desktop app release build
+make install  # Linux: make all, install binaries into ~/.local/bin (PREFIX=...), menu entry + desktop shortcut
 
 # Run all tests
 make test
@@ -255,6 +257,7 @@ A Tauri v2 + Angular + Spartan-ng desktop client: pick a vault folder, choose th
 make desktop-dev   # build sidecars and start the app in dev mode
 make desktop       # build installable bundles
 make desktop-launcher  # Linux: install launcher + icon for the current user
+make install           # Linux: install all binaries + app into ~/.local/bin, launcher and desktop shortcut
 ```
 
 On Wayland (e.g. KDE) the window icon comes from a `.desktop` file matching the app_id `md-indexer-desktop`; installed bundles ship one, for dev runs `make desktop-launcher` installs `apps/desktop/src-tauri/md-indexer-desktop.desktop` and the icons into `~/.local/share` (the launcher starts the release binary from `make desktop`).
