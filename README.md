@@ -1,6 +1,27 @@
-# Markdown Knowledge Indexer & Search Engine
+<div id="top" align="center">
+<h1>Markdown Knowledge Indexer & Search Engine</h1>
 
-This project provides a local, lightweight knowledge-graph and search infrastructure for Markdown-based note systems (such as Obsidian). The system consists of the following components:
+<p>This project provides a local, lightweight knowledge-graph and search infrastructure for Markdown-based note systems (such as Obsidian).</p>
+
+![License](https://img.shields.io/badge/license-Apache_2.0-green)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg)
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/Zheng-Bote/md_indexer-searcher?logo=GitHub)](https://github.com/Zheng-Bote/md_indexer-searcher/releases)
+<br/>
+[Report Issue](https://github.com/Zheng-Bote/md_indexer-searcher/issues) · [Request Feature](https://github.com/Zheng-Bote/md_indexer-searcher/pulls)
+
+</div>
+
+---
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
+---
+
+## Overview
+
+The system consists of the following components:
 
 1. **md-indexer**: Monitors Markdown files and incrementally builds a SQLite-based index and knowledge graph (optionally with local section embeddings). Markdown files remain the single source of truth.
 2. **md-search**: A CLI knowledge explorer that operates on the SQLite database (without filesystem access) to perform full-text search, backlink, and graph traversal queries.
@@ -11,6 +32,7 @@ This project provides a local, lightweight knowledge-graph and search infrastruc
 ## Architectural Principles
 
 The system is based on the principles of **Clean Architecture**:
+
 - **Source of Truth**: Markdown files in the filesystem are the only truth. The SQLite database is a pure materialized index and can be deleted and rebuilt at any time.
 - **Separation of Concerns**: Strict separation between file parsing (`md-indexer`) and query operations (`md-search` & `md-api`). The search layer has no filesystem access and reads exclusively from the database.
 - **Clients via API only**: Client apps under `apps/` talk to the system exclusively through `md-api`; they never open the database or the vault files directly.
@@ -27,7 +49,7 @@ erDiagram
     documents ||--o{ document_tags : "has"
     tags ||--o{ document_tags : "has"
     documents ||--o{ metadata : "has"
-    
+
     entity_types ||--o{ entities : "types"
     entities ||--o{ entity_properties : "has"
     entities ||--o{ entity_relations : "source"
@@ -109,11 +131,11 @@ graph TD
     Embedder <--> OllamaEmbed[Local Ollama Embeddings\ne.g. bge-m3]
     Embedder --> Repo
     Repo --> DB[(knowledge.db\nSQLite + FTS5 + Embeddings)]
-    
+
     DB --> SearchEngine[Search / Graph Engine]
     SearchEngine --> API[md-api\nREST Server]
     SearchEngine --> CLI[md-search\nCLI Tool]
-    
+
     DB --> HybridRetriever[Hybrid GraphRAG Retriever\nPlanner + FTS + Entities + Vectors + Graph + RRF]
     HybridRetriever --> ContextBuilder[Context Builder\nDedup + Secret Redaction + Budget]
     ContextBuilder --> AIAssistant[md-ai\nGrounded AI / RAG]
@@ -128,25 +150,61 @@ graph TD
     User --> Desktop
 ```
 
-*(See [`docs/Hybrid_GraphRAG_DE.md`](docs/Hybrid_GraphRAG_DE.md) and [`md-ai.example.yaml`](md-ai.example.yaml) for detailed Hybrid GraphRAG architecture, configuration, and query-class walkthroughs).*
+_(See [`docs/Hybrid_GraphRAG_DE.md`](docs/Hybrid_GraphRAG_DE.md) and [`md-ai.example.yaml`](md-ai.example.yaml) for detailed Hybrid GraphRAG architecture, configuration, and query-class walkthroughs)._
 
 ## Setup & Build
 
-The project uses a Makefile for the build process.
+### 1. Ollama Setup (Local LLM & Embeddings)
+
+For local semantic search, vector embeddings, and grounded question answering, `md-indexer` uses [Ollama](https://ollama.com).
+
+1. **Install Ollama**:
+   - **macOS**: `brew install ollama` or download from [ollama.com/download](https://ollama.com/download)
+   - **Linux**: `curl -fsSL https://ollama.com/install.sh | sh`
+   - **Windows**: Download installer from [ollama.com/download](https://ollama.com/download)
+
+2. **Start the Ollama daemon** (if not already running as a system service):
+   ```bash
+   ollama serve
+   ```
+
+3. **Pull the default models**:
+   ```bash
+   # Generation model for grounded answers (RAG)
+   ollama pull qwen3:14b
+
+   # Multilingual embedding model for vector search
+   ollama pull bge-m3
+   ```
+
+4. **Verify installed models**:
+   ```bash
+   ollama list
+   ```
+
+> [!TIP]
+> The AI layer can be configured via `~/.config/md-indexer/ai.yaml` or `./md-ai.yaml` (see [`md-ai.example.yaml`](md-ai.example.yaml)). On systems with unified GPU memory (such as Apple Silicon M1/M2/M3/M4 with 16GB+ RAM), the context window `max_context_tokens` can be comfortably increased from `4000` to `12000` or `16000`, and `timeout_seconds` reduced to `120`.
+
+### 2. Build Tools & Binaries
+
+The project uses a Makefile for building the Go binaries and desktop app.
 
 ```bash
-# Build all components (in ./bin)
+# Build all Go components (in ./bin)
 make build    # md-indexer
 make search   # md-search
 make api      # md-api
 make ai       # md-ai (grounded AI assistant)
 
 # Desktop app (see "Desktop App" below)
-make desktop-dev   # build md-indexer + md-api as sidecars and start the app in dev mode
-make desktop       # build installable bundles
+make desktop-dev       # build md-indexer + md-api as sidecars and start the app in dev mode
+make desktop           # build installable bundles
 make desktop-launcher  # install launcher + icon into ~/.local/share (Linux)
-make all      # all Go binaries + desktop app release build
-make install  # Linux: make all, install binaries into ~/.local/bin (PREFIX=...), menu entry + desktop shortcut
+make all               # all Go binaries + desktop app release build
+make install           # Linux: make all, install binaries into ~/.local/bin (PREFIX=...), menu entry + desktop shortcut
+
+# Build complete macOS Release DMG (Desktop App + Sidecars + CLI Tools + Config)
+./build_macos_dmg.sh
 
 # Run all tests
 make test
@@ -216,6 +274,7 @@ Allows searching the graph from the terminal. It uses the index of `--vault` (de
 ```
 
 **Planned CLI subcommands (Roadmap):**
+
 ```bash
 ./bin/md-search entity "Transformation Engine"
 ./bin/md-search backlinks "Encryption Service"
@@ -247,7 +306,7 @@ make api-run
 
 `md-api` listens on `127.0.0.1` by default and sends no CORS headers, so neither other machines nor web pages in your browser can read the vault through it. Use `-host 0.0.0.0` (or a specific interface address) only if you need network access: there is no authentication, and the server logs a warning. `md-indexer` accepts the same flag; its own HTTP server only answers `/health` (readiness after the initial index), queries go through `md-api`.
 
-*(The exact specification is documented in the included `openapi.yaml` file).*
+_(The exact specification is documented in the included `openapi.yaml` file)._
 
 ### 4. Desktop App (`apps/desktop`)
 
@@ -268,16 +327,18 @@ Prerequisites: Go, Node.js, Rust and the [Tauri system dependencies](https://v2.
 
 The repository includes a concrete, physically existing sample vault in [`examples/vault/`](examples/vault/) featuring Frontmatter entities, relationships, inline Wikilinks, hashtags, and code blocks:
 
-* [`examples/vault/AuthService.md`](examples/vault/AuthService.md): Service entity declaring relations (`uses: [UserDatabase, TokenSigner]`) and inline Wikilinks.
-* [`examples/vault/UserDatabase.md`](examples/vault/UserDatabase.md): Relational database entity referenced by `AuthService`.
-* [`examples/vault/TokenSigner.md`](examples/vault/TokenSigner.md): Cryptographic security module implementing `Ed25519` tokens.
+- [`examples/vault/AuthService.md`](examples/vault/AuthService.md): Service entity declaring relations (`uses: [UserDatabase, TokenSigner]`) and inline Wikilinks.
+- [`examples/vault/UserDatabase.md`](examples/vault/UserDatabase.md): Relational database entity referenced by `AuthService`.
+- [`examples/vault/TokenSigner.md`](examples/vault/TokenSigner.md): Cryptographic security module implementing `Ed25519` tokens.
 
 ### 1. Build All Binaries
+
 ```bash
 make build search api
 ```
 
 ### 2. Index the Sample Vault
+
 ```bash
 ./bin/md-indexer -dir ./examples/vault -db knowledge.db
 ```
@@ -285,31 +346,39 @@ make build search api
 ### 3. Query via CLI Explorer (`md-search`)
 
 **Full-Text Search (FTS5 BM25):**
+
 ```bash
 ./bin/md-search search "Ed25519" -db knowledge.db
 ```
-*Output: Matches `TokenSigner` based on BM25 full-text ranking.*
+
+_Output: Matches `TokenSigner` based on BM25 full-text ranking._
 
 **Impact Analysis (Reverse Dependency Traversal via Recursive CTE):**
+
 ```bash
 ./bin/md-search impact "UserDatabase" -db knowledge.db
 ```
-*Output: Demonstrates that changing `UserDatabase` directly impacts `AuthService`.*
+
+_Output: Demonstrates that changing `UserDatabase` directly impacts `AuthService`._
 
 **Dependency Tree (Forward Traversal via Recursive CTE):**
+
 ```bash
 ./bin/md-search graph "AuthService" -db knowledge.db
 ```
-*Output: Discovers that `AuthService` depends on `UserDatabase` and `TokenSigner`.*
+
+_Output: Discovers that `AuthService` depends on `UserDatabase` and `TokenSigner`._
 
 ### 4. Query via REST API (`md-api`)
 
 Start the API server:
+
 ```bash
 ./bin/md-api -db knowledge.db -port 8081
 ```
 
 Query the HTTP endpoints:
+
 ```bash
 # Retrieve extracted entity details & properties
 curl http://localhost:8081/api/entities/AuthService
@@ -334,13 +403,13 @@ curl -X POST http://localhost:8081/api/ai/ask \
 
 Answers can be generated by cloud models when you choose one explicitly. Retrieval and embeddings (`bge-m3`) always stay local; only redacted excerpts selected for the question are sent to the provider.
 
-| Provider | `.env` prefix | Protocol |
-|---|---|---|
-| Ollama Cloud | `OLLAMA` | Ollama `/api/chat` with bearer key |
-| OpenRouter | `OPENROUTER` | OpenAI-compatible |
-| NVIDIA NIM | `NVIDIA` | OpenAI-compatible |
-| Claude | `CLAUDE` | Anthropic Messages API (official Go SDK) |
-| Gemini | `GEMINI` | Google's OpenAI-compatible endpoint |
+| Provider     | `.env` prefix | Protocol                                 |
+| ------------ | ------------- | ---------------------------------------- |
+| Ollama Cloud | `OLLAMA`      | Ollama `/api/chat` with bearer key       |
+| OpenRouter   | `OPENROUTER`  | OpenAI-compatible                        |
+| NVIDIA NIM   | `NVIDIA`      | OpenAI-compatible                        |
+| Claude       | `CLAUDE`      | Anthropic Messages API (official Go SDK) |
+| Gemini       | `GEMINI`      | Google's OpenAI-compatible endpoint      |
 
 Configure them in md_indexer's own `.env` (format of `ai_txt-system`, see `example.env`): `<PROVIDER>_API_KEY`, optional `<PROVIDER>_ENDPOINT`, and the offered models as `<PROVIDER>_LLM_01 …`. A key that is empty, missing or `none` disables the provider. The file is read from `-env-file` / `--env-file`, else `MD_AI_ENV_FILE`, else `~/.config/md-indexer/.env`; values in the process environment win. Keep it private (`chmod 600`); the tools warn otherwise and never log, return or pass keys as arguments.
 
@@ -352,11 +421,13 @@ cp example.env ~/.config/md-indexer/.env && chmod 600 ~/.config/md-indexer/.env
 Cloud models use their own budgets (`cloud_max_context_tokens`, `cloud_max_tokens`, `cloud_timeout_seconds`; Claude effort via `claude_effort`, default `medium`). Errors (invalid key, rate limit, refusal, truncated answer) are reported per provider; there is never a fallback to another provider or to a local model. For `claude-opus-5-5` / `claude-sonnet-5-5`, Anthropic's server-side refusal fallback is enabled: a declined request may be answered by another Claude model, and the answer always names the model that actually answered. Ollama models tagged `:cloud` (or `…-cloud`) run on Ollama's servers even through the local daemon and are treated as cloud models.
 
 #### Single-Shot Query (`ask`)
+
 ```bash
 ./bin/md-ai ask "What does AuthService depend on and what are the security decisions?" --db knowledge.db
 ```
 
-*Example Output:*
+_Example Output:_
+
 ```text
 According to [Doc: examples/vault/AuthService.md#Architecture], AuthService is responsible for authentication and session management. It depends directly on UserDatabase for credential verification and TokenSigner for cryptographic signature generation.
 
@@ -366,6 +437,7 @@ Sources:
 ```
 
 #### JSON Output, Dry-Run Retrieval (`--retrieve-only`), Streaming (`--stream`) & Gap Audit (`gaps`)
+
 ```bash
 # Structured JSON output (for automation / scripting)
 ./bin/md-ai ask "What happens if UserDatabase is modified?" --db knowledge.db --json
@@ -381,10 +453,13 @@ Sources:
 ```
 
 #### Interactive Terminal Session (`chat`)
+
 ```bash
 ./bin/md-ai chat --db knowledge.db
 ```
-*Prompt:*
+
+_Prompt:_
+
 ```text
 === md-ai Interactive Chat ===
 Model: qwen3:14b | Database: knowledge.db
@@ -404,8 +479,9 @@ Sources:
 ```
 
 ### 6. Automated Verification
+
 This end-to-end physical use-case is continuously verified by an automated integration test:
+
 ```bash
 go test -v ./examples
 ```
-

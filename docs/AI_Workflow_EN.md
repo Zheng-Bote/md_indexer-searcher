@@ -1,3 +1,22 @@
+---
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+
+type: workflow
+name: AI_Workflow_EN
+title: "AI Agent Instructions: SpecDD × GitHub Spec Kit Workflow"
+description: "Practical guide for feature development in the md-indexer project using AI agents, SpecDD, and GitHub Spec Kit."
+status: active
+references:
+  - SpecDD_SpecKit_Integration_EN
+  - SDD-Howto_en
+tags:
+  - ai-agents
+  - workflow
+  - specdd
+  - spec-kit
+---
+
 # AI Agent Instructions: SpecDD × GitHub Spec Kit Workflow
 
 Practical guide for feature development in the `md-indexer` project using AI agents.

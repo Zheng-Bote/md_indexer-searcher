@@ -1,11 +1,26 @@
-<!--
-SPDX-FileCopyrightText: 2026 Zheng-Bote
-SPDX-License-Identifier: Apache-2.0
--->
+---
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+
+type: architecture-spec
+name: Hybrid_GraphRAG_DE
+title: "Advanced Hybrid GraphRAG Retriever (md-ai)"
+description: "Architekturdesign, Pipeline-Stufen, Konfiguration und Walkthroughs aller Query-Klassen des lokalen Hybrid-GraphRAG-Retrievers."
+status: active
+references:
+  - Hybrid_GraphRAG_EN
+  - architektur_erweiterung
+tags:
+  - hybrid-graphrag
+  - architecture
+  - retriever
+  - ollama
+  - vector-search
+---
 
 # Advanced Hybrid GraphRAG Retriever (`md-ai`)
 
-Dieses Dokument beschreibt das Architekturdesign, die Pipeline-Stufen, die Konfiguration sowie konkrete Beispielabläufe für jede Query-Klasse des lokalen Hybrid-GraphRAG-Retrievers (`internal/ai/hybrid` und `internal/embedding`).
+Dieses Dokument beschreibt das Architekturdesign, die Pipeline-Stufen, die Konfiguration sowie konkrete Beispielabläufe für jede Query-Klasse des lokalen Hybrid-GraphRAG-Retrievers (`internal/ai/hybrid` und `internal/embedding`). Die englische Fassung dieses Dokuments befindet sich unter `docs/Hybrid_GraphRAG_EN.md`.
 
 ---
 

@@ -1,7 +1,22 @@
-<!--
-SPDX-FileCopyrightText: 2026 Zheng-Bote
-SPDX-License-Identifier: Apache-2.0
--->
+---
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+
+type: architecture-rfc
+name: architektur_erweiterung
+title: "md-ai Hybrid-GraphRAG-Architektur"
+description: "Architektur-Spezifikation und RFC für den Ausbau von md-ai: SQLite, Wissensgraph, Ollama, Cloud-LLMs und Desktop-Vergleichsmessung."
+status: draft
+references:
+  - Hybrid_GraphRAG_DE
+  - architektur_erweiterung_en
+tags:
+  - architecture
+  - rfc
+  - graphrag
+  - cloud-llm
+  - security
+---
 
 # md-ai Hybrid-GraphRAG-Architektur
 ## SQLite + Wissensgraph + Ollama + Cloud-LLMs + Desktop-Vergleichsmessung
@@ -13,7 +28,7 @@ Status-Legende für alle Aussagen in diesem Dokument:
 - `[offen]` — Designentscheidung, die vor der Umsetzung getroffen werden muss.
 - `[Blocker]` — verhindert die Umsetzung, bis entschieden oder behoben.
 
-Dieses Dokument ist die Architektur-Spezifikation (RFC) für den Ausbau von `md-ai` unter `docs/architektur_erweiterung.md`. Die Referenz für den bereits implementierten Retriever-Kern ist `docs/Hybrid_GraphRAG_DE.md`; siehe Abschnitt 16 zur Konsolidierung. Umsetzbare Teilschritte werden als Feature-Specs unter `specs/features/<feature>/` (Spec Kit) geführt; der erste Schritt ist Issue [#24](https://github.com/Zheng-Bote/md_indexer-searcher/issues/24) (Online-LLMs im Desktop-Frontend).
+Dieses Dokument ist die Architektur-Spezifikation (RFC) für den Ausbau von `md-ai` unter `docs/architektur_erweiterung.md` (englische Fassung: `docs/architektur_erweiterung_en.md`). Die Referenz für den bereits implementierten Retriever-Kern ist `docs/Hybrid_GraphRAG_DE.md`; siehe Abschnitt 16 zur Konsolidierung. Umsetzbare Teilschritte werden als Feature-Specs unter `specs/features/<feature>/` (Spec Kit) geführt; der erste Schritt ist Issue [#24](https://github.com/Zheng-Bote/md_indexer-searcher/issues/24) (Online-LLMs im Desktop-Frontend).
 
 Stand: 2026-10-18 (nach #21, #22, #23, #29).
 

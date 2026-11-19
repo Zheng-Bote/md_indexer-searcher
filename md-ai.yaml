@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lokale KI-Konfiguration für md-ai / md-api (optimiert für M1 Max 32 GB)
+
+# Lokale Ollama-Konfiguration
+ollama_host: "http://localhost:11434"
+model: "qwen3:14b"
+temperature: 0.2
+max_tokens: 2048
+
+# Kontext-Budget & Timeout (M1 Max GPU erlaubt 12.000 Token)
+max_context_tokens: 12000
+timeout_seconds: 120
+json_output: false
+
+# Retriever & Hybrid GraphRAG
+retriever: "hybrid"
+top_k_fts: 25
+graph_depth: 3
+
+# Vektor-Embeddings via Ollama (bge-m3)
+enable_vectors: true
+embedding_model: "bge-m3"
+top_k_vector: 25
+min_vector_score: 0.55
+
+# Reciprocal Rank Fusion (RRF) Gewichtungen
+fusion_fts_weight: 0.35
+fusion_vector_weight: 0.35
+fusion_graph_weight: 0.20
+fusion_entity_weight: 0.10
+
+# Cloud-Provider Integration
+env_file: "./data/llm.env"
+cloud_max_context_tokens: 16000
+cloud_max_tokens: 16000
+cloud_timeout_seconds: 180
+claude_effort: "medium"

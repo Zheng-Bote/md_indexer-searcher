@@ -1,3 +1,21 @@
+---
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+
+type: guide
+name: SDD-Howto_en
+title: "Developer Guide: SpecDD & GitHub Spec Kit"
+description: "Introductory developer guide on using SpecDD as architectural source of truth and GitHub Spec Kit for feature development."
+status: active
+references:
+  - SpecDD_SpecKit_Integration_EN
+  - AI_Workflow_EN
+tags:
+  - developer-guide
+  - specdd
+  - spec-kit
+---
+
 # Developer Guide: SpecDD & GitHub Spec Kit
 
 Welcome to the `md-indexer` project! We use **SpecDD** (Architectural source of truth) and **GitHub Spec Kit** (Feature development) to safely and iteratively build features.
