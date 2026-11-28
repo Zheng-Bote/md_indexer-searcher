@@ -7,12 +7,19 @@ import { listen } from '@tauri-apps/api/event';
 
 export type BackendState = 'idle' | 'unindexed' | 'indexing' | 'starting' | 'ready' | 'error';
 
+export interface IndexProgress {
+  phase: 'files' | 'embeddings';
+  done: number;
+  total: number;
+}
+
 /** Mirrors the Rust `BackendStatus` emitted as `backend-status` event. */
 export interface BackendStatus {
   state: BackendState;
   vault: string | null;
   apiBaseUrl: string | null;
   message: string | null;
+  progress?: IndexProgress | null;
   logTail: string[];
 }
 

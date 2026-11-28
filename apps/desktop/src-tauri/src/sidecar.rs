@@ -38,6 +38,15 @@ pub enum BackendState {
     Error,
 }
 
+/// Live progress reported by `md-indexer` during `Indexing`.
+#[derive(Clone, Serialize, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexProgress {
+    pub phase: String,
+    pub done: u64,
+    pub total: u64,
+}
+
 /// Snapshot of the backend sent to the frontend via `backend-status` events.
 #[derive(Clone, Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +55,7 @@ pub struct BackendStatus {
     pub vault: Option<String>,
     pub api_base_url: Option<String>,
     pub message: Option<String>,
+    pub progress: Option<IndexProgress>,
     pub log_tail: Vec<String>,
 }
 
@@ -170,6 +180,20 @@ impl SidecarManager {
             inner.status.state = state;
             inner.status.api_base_url = api_base_url;
             inner.status.message = message;
+            if state != BackendState::Indexing {
+                inner.status.progress = None;
+            }
+        }
+        emit_status(app, &self.status());
+    }
+
+    fn set_progress(&self, app: &AppHandle, generation: u64, progress: IndexProgress) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.generation != generation || inner.status.state != BackendState::Indexing {
+                return;
+            }
+            inner.status.progress = Some(progress);
         }
         emit_status(app, &self.status());
     }
@@ -344,6 +368,9 @@ fn spawn(
                     let text = strip_ansi(&String::from_utf8_lossy(&line));
                     let text = text.trim_end();
                     if !text.is_empty() {
+                        if let Some(progress) = parse_progress(text) {
+                            manager.set_progress(&app, generation, progress);
+                        }
                         manager.push_log(generation, format!("[{name}] {text}"));
                     }
                 }
@@ -457,9 +484,40 @@ fn strip_ansi(input: &str) -> String {
     out
 }
 
+/// Extracts `IndexProgress` from `md-indexer` log lines (`Indexing progress` / `Embedding progress`).
+fn parse_progress(line: &str) -> Option<IndexProgress> {
+    let phase = if line.contains("Indexing progress") {
+        "files"
+    } else if line.contains("Embedding progress") {
+        "embeddings"
+    } else {
+        return None;
+    };
+    let mut done: Option<u64> = None;
+    let mut total: Option<u64> = None;
+    for token in line.split_whitespace() {
+        if let Some(val) = token.strip_prefix("done=") {
+            done = val.parse().ok();
+        } else if let Some(val) = token.strip_prefix("total=") {
+            total = val.parse().ok();
+        }
+    }
+    let (Some(done), Some(total)) = (done, total) else {
+        return None;
+    };
+    if total == 0 {
+        return None;
+    }
+    Some(IndexProgress {
+        phase: phase.to_string(),
+        done: done.min(total),
+        total,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{api_args, api_env, indexer_args, strip_ansi};
+    use super::{IndexProgress, api_args, api_env, indexer_args, parse_progress, strip_ansi};
     use std::path::Path;
 
     #[test]
@@ -535,5 +593,26 @@ mod tests {
             "INF Starting"
         );
         assert_eq!(strip_ansi("plain"), "plain");
+    }
+
+    #[test]
+    fn parses_indexer_and_embedding_progress_lines() {
+        assert_eq!(
+            parse_progress("2026-11-28T14:00:00Z INF Indexing progress done=40 total=120"),
+            Some(IndexProgress {
+                phase: "files".to_string(),
+                done: 40,
+                total: 120,
+            })
+        );
+        assert_eq!(
+            parse_progress("2026-11-28T14:00:01Z INF Embedding progress done=64 total=320"),
+            Some(IndexProgress {
+                phase: "embeddings".to_string(),
+                done: 64,
+                total: 320,
+            })
+        );
+        assert_eq!(parse_progress("2026-11-28T14:00:00Z INF Starting HTTP server"), None);
     }
 }

@@ -44,7 +44,7 @@ func (s *IndexerService) WithForce(force bool) *IndexerService {
 }
 
 func (s *IndexerService) IndexAll(ctx context.Context) error {
-	seenPaths := make(map[string]bool)
+	var mdFiles []string
 	err := filepath.Walk(s.dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -59,13 +59,24 @@ func (s *IndexerService) IndexAll(ctx context.Context) error {
 			return nil
 		}
 		if strings.HasSuffix(strings.ToLower(path), ".md") {
-			seenPaths[path] = true
-			return s.indexFile(ctx, path)
+			mdFiles = append(mdFiles, path)
 		}
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	seenPaths := make(map[string]bool, len(mdFiles))
+	total := len(mdFiles)
+	for i, path := range mdFiles {
+		seenPaths[path] = true
+		if err := s.indexFile(ctx, path); err != nil {
+			return err
+		}
+		done := i + 1
+		if done == total || done == 1 || done%10 == 0 {
+			log.Info().Int("done", done).Int("total", total).Msg("Indexing progress")
+		}
 	}
 	if err := s.cleanupStaleDocuments(ctx, seenPaths); err != nil {
 		return err
