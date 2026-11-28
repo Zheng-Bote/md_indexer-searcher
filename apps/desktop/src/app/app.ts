@@ -5,19 +5,27 @@ import { Component, DOCUMENT, inject, OnInit } from '@angular/core';
 import { toast } from '@spartan-ng/brain/sonner';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { AskPanel } from './workspace/ask-panel';
-import { BackendBadge, BackendNotice } from './workspace/backend-status';
+import { BackendBadge, BackendNotice, UpdateBadge } from './workspace/backend-status';
 import { ModelSelector } from './workspace/model-selector';
 import { VaultPicker } from './workspace/vault-picker';
 import { WorkspaceService } from './workspace/workspace.service';
 
 @Component({
   selector: 'app-root',
-  imports: [AskPanel, BackendBadge, BackendNotice, HlmToasterImports, ModelSelector, VaultPicker],
+  imports: [AskPanel, BackendBadge, BackendNotice, HlmToasterImports, ModelSelector, UpdateBadge, VaultPicker],
   template: `
     <div class="flex h-dvh flex-col">
       <header class="flex items-center justify-between border-b px-4 py-3">
-        <h1 class="text-base font-semibold">md-indexer</h1>
-        <app-backend-badge />
+        <div class="flex items-baseline gap-2">
+          <h1 class="text-base font-semibold">md-indexer</h1>
+          @if (version(); as v) {
+            <span class="text-muted-foreground text-xs" aria-label="Aktuelle Version">v{{ v.current }}</span>
+          }
+        </div>
+        <div class="flex items-center gap-2">
+          <app-update-badge />
+          <app-backend-badge />
+        </div>
       </header>
       <div class="flex min-h-0 flex-1">
         <aside class="flex w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r p-4" aria-label="Einstellungen">
@@ -35,6 +43,7 @@ import { WorkspaceService } from './workspace/workspace.service';
 })
 export class App implements OnInit {
   private readonly workspace = inject(WorkspaceService);
+  protected readonly version = this.workspace.version;
 
   constructor() {
     // Follow the OS color scheme; Spartan's dark tokens are keyed on the .dark class.

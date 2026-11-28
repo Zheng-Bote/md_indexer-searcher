@@ -40,6 +40,37 @@ export class BackendBadge {
   protected readonly label = computed(() => LABELS[this.state()]);
 }
 
+/** Clickable header badge shown when a newer GitHub release is available. */
+@Component({
+  selector: 'app-update-badge',
+  imports: [HlmBadgeImports],
+  template: `
+    @if (version(); as v) {
+      @if (v.updateAvailable && v.latest && v.releaseUrl) {
+        <button
+          type="button"
+          hlmBadge
+          variant="outline"
+          class="cursor-pointer hover:underline"
+          [attr.aria-label]="'Neuere Version v' + v.latest + ' auf GitHub öffnen'"
+          (click)="openRelease(v.releaseUrl)"
+        >
+          Neuere Version v{{ v.latest }} verfügbar
+        </button>
+      }
+    }
+  `,
+})
+export class UpdateBadge {
+  private readonly workspace = inject(WorkspaceService);
+
+  protected readonly version = this.workspace.version;
+
+  protected openRelease(url: string): void {
+    void this.workspace.openRelease(url);
+  }
+}
+
 /** Explains the current backend state when questions are not possible yet. */
 @Component({
   selector: 'app-backend-notice',

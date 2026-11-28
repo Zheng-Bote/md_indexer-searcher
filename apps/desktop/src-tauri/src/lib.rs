@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod sidecar;
+mod version;
 
 use sidecar::{BackendConfig, BackendStatus, SidecarManager};
 use tauri::{AppHandle, Manager, RunEvent, State};
+use version::{VersionChecker, VersionStatus};
 
 /// Restarts the sidecars for the given vault and models. Returns once the startup is
 /// scheduled; readiness is reported through `backend-status` events.
@@ -31,6 +33,22 @@ fn backend_status(manager: State<'_, SidecarManager>) -> BackendStatus {
     manager.status()
 }
 
+/// Returns the running application version and checks GitHub `/releases/latest` once per run.
+#[tauri::command]
+async fn version_status(
+    app: AppHandle,
+    checker: State<'_, VersionChecker>,
+) -> Result<VersionStatus, String> {
+    let current = app.package_info().version.to_string();
+    Ok(checker.check(current).await)
+}
+
+/// Opens an allowlisted GitHub release URL in the system default browser.
+#[tauri::command]
+fn open_release_url(app: AppHandle, url: String) -> Result<(), String> {
+    version::open_release(&app, &url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -39,7 +57,13 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_http::init())
         .manage(SidecarManager::default())
-        .invoke_handler(tauri::generate_handler![apply_config, backend_status])
+        .manage(VersionChecker::default())
+        .invoke_handler(tauri::generate_handler![
+            apply_config,
+            backend_status,
+            version_status,
+            open_release_url
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
