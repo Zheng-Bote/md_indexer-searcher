@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod sidecar;
+mod sysinfo;
 mod version;
 
 use sidecar::{BackendConfig, BackendStatus, SidecarManager};
+use sysinfo::SystemInfo;
 use tauri::{AppHandle, Manager, RunEvent, State};
 use version::{VersionChecker, VersionStatus};
 
@@ -49,6 +51,12 @@ fn open_release_url(app: AppHandle, url: String) -> Result<(), String> {
     version::open_release(&app, &url)
 }
 
+/// Returns total RAM, CPU core count, OS, and architecture for model recommendations.
+#[tauri::command]
+fn system_info() -> SystemInfo {
+    sysinfo::detect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -62,7 +70,8 @@ pub fn run() {
             apply_config,
             backend_status,
             version_status,
-            open_release_url
+            open_release_url,
+            system_info
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
