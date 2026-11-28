@@ -159,6 +159,14 @@ func TestRESTServer_AllEndpoints(t *testing.T) {
 		})
 	}
 
+	// Test /health indexed=false when WithIndexed(false) is set
+	reqUnindexed := httptest.NewRequest(http.MethodGet, "/health", nil)
+	wUnindexed := httptest.NewRecorder()
+	NewServer(search.NewSearchEngine(repo)).WithIndexed(false).Handler().ServeHTTP(wUnindexed, reqUnindexed)
+	if wUnindexed.Code != http.StatusOK || !strings.Contains(wUnindexed.Body.String(), `"indexed":false`) {
+		t.Errorf("expected indexed:false on /health, got %d: %s", wUnindexed.Code, wUnindexed.Body.String())
+	}
+
 	// Test /api/ai/ask without assistant (501 Not Implemented)
 	reqAI := httptest.NewRequest("POST", "/api/ai/ask", strings.NewReader(`{"question":"test"}`))
 	wAI := httptest.NewRecorder()

@@ -5,7 +5,7 @@ import { computed, Service, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-export type BackendState = 'idle' | 'indexing' | 'starting' | 'ready' | 'error';
+export type BackendState = 'idle' | 'unindexed' | 'indexing' | 'starting' | 'ready' | 'error';
 
 /** Mirrors the Rust `BackendStatus` emitted as `backend-status` event. */
 export interface BackendStatus {
@@ -17,7 +17,7 @@ export interface BackendStatus {
 }
 
 export interface BackendConfig {
-  vault: string;
+  vault: string | null;
   embeddingModel: string | null;
   /** Path of md_indexer's .env; md-api reads the cloud API keys from it. */
   envFile: string | null;
@@ -41,10 +41,12 @@ export class BackendService {
 
   readonly status = this._status.asReadonly();
   readonly version = this._version.asReadonly();
-  /** Base URL of md-api, only set while the backend is ready. */
+  /** Base URL of md-api, set whenever md-api is running (ready, unindexed or idle discovery mode). */
   readonly apiBaseUrl = computed(() => {
     const status = this._status();
-    return status.state === 'ready' ? status.apiBaseUrl : null;
+    return status.state === 'ready' || status.state === 'unindexed' || status.state === 'idle'
+      ? status.apiBaseUrl
+      : null;
   });
 
   async init(): Promise<void> {
@@ -53,9 +55,14 @@ export class BackendService {
     this._status.set(await invoke<BackendStatus>('backend_status'));
   }
 
-  /** Restarts the sidecars; progress arrives through status updates. */
+  /** Starts or restarts md-api without running md-indexer first; progress arrives through status updates. */
   applyConfig(config: BackendConfig): Promise<void> {
     return invoke('apply_config', { ...config });
+  }
+
+  /** Runs md-indexer for the selected vault and then starts md-api. */
+  indexVault(config: BackendConfig & { vault: string }): Promise<void> {
+    return invoke('index_vault', { ...config });
   }
 
   /** Opens the GitHub release URL in the system default browser. */
