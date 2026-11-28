@@ -102,6 +102,13 @@ func TestRESTServer_AllEndpoints(t *testing.T) {
 			wantKey:    "success",
 		},
 		{
+			name:       "Vault Stats",
+			method:     "GET",
+			path:       "/api/stats",
+			wantStatus: http.StatusOK,
+			wantKey:    "success",
+		},
+		{
 			name:       "Get Document by Name",
 			method:     "GET",
 			path:       "/api/documents/PaymentService",

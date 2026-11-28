@@ -179,3 +179,40 @@ func (r *SearchRepository) resolveLinks(ctx context.Context, docID, from string)
 	}
 	return links, nil
 }
+
+// Stats returns counts of indexed documents, sections, resolved entities, links, and section
+// embeddings for embeddingModel (or all embeddings when embeddingModel is empty).
+func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error) {
+	var st entities.VaultStats
+	st.EmbeddingModel = embeddingModel
+	queries := []struct {
+		query string
+		dest  *int
+	}{
+		{"SELECT COUNT(*) FROM documents", &st.Documents},
+		{"SELECT COUNT(*) FROM sections", &st.Sections},
+		{"SELECT COUNT(*) FROM entities WHERE type_id != 'unresolved'", &st.Entities},
+		{"SELECT COUNT(*) FROM links", &st.Links},
+	}
+	for _, q := range queries {
+		if err := r.db.QueryRowContext(ctx, q.query).Scan(q.dest); err != nil {
+			return nil, err
+		}
+	}
+	if embeddingModel != "" {
+		err := r.db.QueryRowContext(
+			ctx,
+			"SELECT COUNT(*) FROM section_embeddings WHERE model = ? OR model = ?",
+			embeddingModel,
+			embeddingModel+":latest",
+		).Scan(&st.EmbeddedSections)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM section_embeddings").Scan(&st.EmbeddedSections); err != nil {
+			return nil, err
+		}
+	}
+	return &st, nil
+}

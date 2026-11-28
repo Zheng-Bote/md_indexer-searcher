@@ -105,6 +105,11 @@ func (s *Server) Handler() http.Handler {
 		respondJSON(w, map[string]interface{}{"results": res}, err)
 	})
 
+	r.Get("/api/stats", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.searchEngine.Stats(r.Context(), s.activeModels.EmbeddingModel)
+		respondJSON(w, res, err)
+	})
+
 	r.Get("/api/documents/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := chi.URLParam(r, "name")
 		res, err := s.searchEngine.FindDocument(r.Context(), name)

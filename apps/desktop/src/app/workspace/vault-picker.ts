@@ -20,6 +20,19 @@ import { WorkspaceService } from './workspace.service';
       >
         {{ vault() ?? 'Kein Vault ausgewählt' }}
       </p>
+      @if (stats(); as st) {
+        <p class="text-muted-foreground text-xs" data-testid="vault-stats">
+          {{ st.documents }} Notizen · {{ st.entities }} Entitäten
+          @if (embeddingModel()) {
+            · {{ st.embedded_sections }} / {{ st.sections }} Embeddings
+          }
+        </p>
+        @if (missingEmbeddings()) {
+          <p class="text-amber-600 dark:text-amber-400 text-xs" role="status">
+            Fehlende Embeddings für {{ embeddingModel() }} – bitte „Neu indexieren“ klicken.
+          </p>
+        }
+      }
       <div class="flex flex-col gap-2">
         <button hlmBtn variant="outline" type="button" [disabled]="busy()" (click)="pick()">
           Vault auswählen…
@@ -43,6 +56,13 @@ export class VaultPicker {
   private readonly workspace = inject(WorkspaceService);
 
   protected readonly vault = computed(() => this.workspace.settings().vault);
+  protected readonly embeddingModel = computed(() => this.workspace.settings().embeddingModel);
+  protected readonly stats = this.workspace.stats;
+  protected readonly missingEmbeddings = computed(() => {
+    const st = this.stats();
+    const emb = this.embeddingModel();
+    return Boolean(emb && st && st.sections > 0 && st.embedded_sections < st.sections);
+  });
   protected readonly unindexed = this.workspace.unindexed;
   protected readonly busy = computed(() => {
     const state = this.workspace.status().state;
