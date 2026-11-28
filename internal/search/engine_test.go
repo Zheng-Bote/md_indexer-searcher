@@ -133,4 +133,13 @@ func TestSearchEngine_AllMethods(t *testing.T) {
 	if err != nil || len(emptyRels) != 0 {
 		t.Errorf("Expected nil/empty rels for GhostEntity, got %+v, err: %v", emptyRels, err)
 	}
+
+	// 9. Stats
+	stats, err := engine.Stats(ctx, "bge-m3")
+	if err != nil {
+		t.Fatalf("Stats failed: %v", err)
+	}
+	if stats.Documents != 2 || stats.Entities != 2 || stats.Links != 1 || stats.EmbeddedSections != 0 {
+		t.Errorf("Unexpected stats: %+v", stats)
+	}
 }

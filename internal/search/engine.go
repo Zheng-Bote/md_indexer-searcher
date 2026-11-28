@@ -21,6 +21,8 @@ type SearchEngine interface {
 	Document(ctx context.Context, path string) (*entities.DocumentView, error)
 	// ResolveDocument resolves a wikilink title as seen from the document at from.
 	ResolveDocument(ctx context.Context, title, from string) (*entities.DocumentView, error)
+	// Stats returns counts of indexed documents, sections, entities, links, and embeddings.
+	Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error)
 }
 
 type engineImpl struct {
@@ -91,4 +93,8 @@ func (e *engineImpl) Graph(ctx context.Context, name string) ([]entities.GraphEd
 	}
 
 	return e.graph.DependencyTree(ctx, ent.ID)
+}
+
+func (e *engineImpl) Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error) {
+	return e.sRepo.Stats(ctx, embeddingModel)
 }

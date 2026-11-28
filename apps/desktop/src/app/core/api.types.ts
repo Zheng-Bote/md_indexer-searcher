@@ -103,3 +103,13 @@ export interface DocumentView {
   markdown: string;
   links: ResolvedLink[] | null;
 }
+
+/** Payload of GET /api/stats. */
+export interface VaultStats {
+  documents: number;
+  sections: number;
+  entities: number;
+  links: number;
+  embedded_sections: number;
+  embedding_model?: string;
+}

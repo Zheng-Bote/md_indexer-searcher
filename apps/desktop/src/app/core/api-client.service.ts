@@ -11,6 +11,7 @@ import {
   ModelsResponse,
   ModelTestResult,
   ProviderErrorKind,
+  VaultStats,
 } from './api.types';
 import { BackendService } from './backend.service';
 
@@ -64,6 +65,11 @@ export class ApiClient {
   /** Loads an indexed document by its exact path. */
   documentByPath(path: string): Promise<DocumentView> {
     return this.request<DocumentView>(`/api/document?${new URLSearchParams({ path })}`);
+  }
+
+  /** Returns counts of indexed notes, sections, entities, links and section embeddings. */
+  vaultStats(): Promise<VaultStats> {
+    return this.request<VaultStats>('/api/stats');
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
