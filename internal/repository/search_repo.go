@@ -206,7 +206,10 @@ func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*e
 		base := strings.TrimSuffix(embeddingModel, ":latest")
 		err := r.db.QueryRowContext(
 			ctx,
-			"SELECT COUNT(*) FROM section_embeddings WHERE model = ? OR model = ?",
+			`SELECT COUNT(*) FROM section_embeddings se
+			 JOIN sections s ON s.id = se.section_id
+			 JOIN documents d ON d.id = s.document_id
+			 WHERE s.content != '' AND (se.model = ? OR se.model = ?)`,
 			base,
 			base+":latest",
 		).Scan(&st.EmbeddedSections)
@@ -214,7 +217,13 @@ func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*e
 			return nil, err
 		}
 	} else {
-		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM section_embeddings").Scan(&st.EmbeddedSections); err != nil {
+		if err := r.db.QueryRowContext(
+			ctx,
+			`SELECT COUNT(*) FROM section_embeddings se
+			 JOIN sections s ON s.id = se.section_id
+			 JOIN documents d ON d.id = s.document_id
+			 WHERE s.content != ''`,
+		).Scan(&st.EmbeddedSections); err != nil {
 			return nil, err
 		}
 	}

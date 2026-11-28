@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	embedBatchSize = 32
-	// maxEmbedRunes bounds the text per section; longer sections are truncated to keep CPU embedding fast.
-	maxEmbedRunes = 8000
+	embedBatchSize = 16
+	// maxEmbedRunes bounds the text per section; longer sections are truncated so batches fit
+	// into the context window of 512–8192 token embedding models (e.g. nomic-embed-text, bge-m3).
+	maxEmbedRunes = 2000
 )
 
 // EmbeddingService keeps section_embeddings in sync with the indexed sections.
@@ -71,16 +72,35 @@ func (s *EmbeddingService) EmbedPending(ctx context.Context) (int, error) {
 			texts[i] = p.text
 		}
 		vectors, err := s.embedder.Embed(ctx, texts)
-		if err != nil {
-			return done, fmt.Errorf("embed batch: %w", err)
-		}
-		for i, p := range batch {
-			if err := s.repo.SaveEmbedding(ctx, p.id, embedding.Encode(vectors[i]), len(vectors[i]), model, p.hash); err != nil {
-				return done, fmt.Errorf("save embedding %s: %w", p.id, err)
+		if err == nil {
+			for i, p := range batch {
+				if err := s.repo.SaveEmbedding(ctx, p.id, embedding.Encode(vectors[i]), len(vectors[i]), model, p.hash); err != nil {
+					return done, fmt.Errorf("save embedding %s: %w", p.id, err)
+				}
+			}
+			done += len(batch)
+		} else {
+			// If a batch fails (e.g. one section exceeds the model's context length), fall back to
+			// embedding each section in the batch individually with shorter truncation so the rest of
+			// the vault still gets embedded.
+			log.Warn().Err(err).Int("batch_size", len(batch)).Msg("Batch embedding failed, retrying sections individually")
+			for _, p := range batch {
+				shortText := p.text
+				if runes := []rune(shortText); len(runes) > 1000 {
+					shortText = string(runes[:1000])
+				}
+				vec, singleErr := s.embedder.Embed(ctx, []string{shortText})
+				if singleErr != nil {
+					log.Warn().Err(singleErr).Str("section_id", p.id).Msg("Skipping section that could not be embedded")
+					continue
+				}
+				if err := s.repo.SaveEmbedding(ctx, p.id, embedding.Encode(vec[0]), len(vec[0]), model, p.hash); err != nil {
+					return done, fmt.Errorf("save embedding %s: %w", p.id, err)
+				}
+				done++
 			}
 		}
-		done += len(batch)
-		log.Info().Int("done", done).Int("total", len(pending)).Msg("Embedding progress")
+		log.Info().Int("done", min(start+len(batch), len(pending))).Int("total", len(pending)).Msg("Embedding progress")
 	}
 	return done, nil
 }

@@ -263,9 +263,16 @@ func (r *SQLiteRepository) EmbeddableSections(ctx context.Context) ([]Embeddable
 	return out, rows.Err()
 }
 
-// EmbeddingHashes maps section IDs to the content hash of their stored embedding for a model.
+// EmbeddingHashes maps section IDs to the content hash of their stored embedding for a model
+// (matching both "model" and "model:latest" so implicit Ollama tags do not cause re-embedding).
 func (r *SQLiteRepository) EmbeddingHashes(ctx context.Context, model string) (map[string]string, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT section_id, content_hash FROM section_embeddings WHERE model = ?", model)
+	base := strings.TrimSuffix(model, ":latest")
+	rows, err := r.db.QueryContext(
+		ctx,
+		"SELECT section_id, content_hash FROM section_embeddings WHERE model = ? OR model = ?",
+		base,
+		base+":latest",
+	)
 	if err != nil {
 		return nil, err
 	}
