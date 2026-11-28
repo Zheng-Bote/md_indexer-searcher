@@ -83,7 +83,7 @@ const NO_EMBEDDING = '';
           variant="outline"
           size="sm"
           type="button"
-          [disabled]="!workspace.ready() || workspace.refreshing()"
+          [disabled]="!workspace.canListModels() || workspace.refreshing()"
           (click)="workspace.refreshModels()"
         >
           {{ workspace.refreshing() ? 'Modelle werden geladen…' : 'Modelle neu laden' }}

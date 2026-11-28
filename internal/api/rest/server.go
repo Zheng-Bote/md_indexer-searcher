@@ -21,6 +21,7 @@ type Server struct {
 	assistant    *assistant.Assistant
 	modelLister  provider.ModelLister
 	activeModels ActiveModels
+	indexed      bool
 }
 
 // ActiveModels names the generation and embedding models the server is configured with.
@@ -30,7 +31,13 @@ type ActiveModels struct {
 }
 
 func NewServer(se search.SearchEngine) *Server {
-	return &Server{searchEngine: se}
+	return &Server{searchEngine: se, indexed: true}
+}
+
+// WithIndexed records whether the server is backed by an existing vault index database.
+func (s *Server) WithIndexed(indexed bool) *Server {
+	s.indexed = indexed
+	return s
 }
 
 // WithAssistant attaches an AI assistant orchestrator to the REST server.
@@ -85,7 +92,11 @@ func (s *Server) Handler() http.Handler {
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}`))
+		if s.indexed {
+			w.Write([]byte(`{"status":"ok","indexed":true}`))
+		} else {
+			w.Write([]byte(`{"status":"ok","indexed":false}`))
+		}
 	})
 
 	r.Get("/api/search", func(w http.ResponseWriter, r *http.Request) {

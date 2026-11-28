@@ -31,6 +31,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 pub enum BackendState {
     #[default]
     Idle,
+    Unindexed,
     Indexing,
     Starting,
     Ready,
@@ -53,7 +54,7 @@ pub struct BackendStatus {
 /// `env_file` is the path of md_indexer's .env; md-api reads the API keys from it itself, so keys
 /// never pass through the app.
 pub struct BackendConfig {
-    pub vault: String,
+    pub vault: Option<String>,
     pub embedding_model: Option<String>,
     pub env_file: Option<String>,
 }
@@ -88,14 +89,34 @@ impl SidecarManager {
         inner.status = BackendStatus::default();
     }
 
-    /// Validates the configuration and starts the sidecars in the background.
-    /// Progress is reported through `backend-status` events.
-    pub fn apply(&self, app: &AppHandle, config: BackendConfig) -> Result<(), String> {
-        let vault = Path::new(&config.vault);
-        if !vault.is_dir() {
-            return Err(format!("vault is not a directory: {}", config.vault));
+    /// Validates the configuration and starts `md-api` (and `md-indexer` only when `run_indexer`
+    /// is true) in the background. Progress is reported through `backend-status` events.
+    pub fn apply(
+        &self,
+        app: &AppHandle,
+        config: BackendConfig,
+        run_indexer: bool,
+    ) -> Result<(), String> {
+        let vault_str = config.vault.as_deref().filter(|v| !v.is_empty());
+        if run_indexer && vault_str.is_none() {
+            return Err("cannot index without a selected vault".to_string());
         }
-        let legacy_db = legacy_database_path(app, vault)?;
+        let legacy_db = match vault_str {
+            Some(v) => {
+                let vault = Path::new(v);
+                if !vault.is_dir() {
+                    return Err(format!("vault is not a directory: {v}"));
+                }
+                Some(legacy_database_path(app, vault)?)
+            }
+            None => None,
+        };
+
+        let initial_state = if run_indexer {
+            BackendState::Indexing
+        } else {
+            BackendState::Starting
+        };
 
         let generation = {
             let mut inner = self.inner.lock().unwrap();
@@ -103,8 +124,8 @@ impl SidecarManager {
             kill_children(&mut inner);
             inner.log_tail.clear();
             inner.status = BackendStatus {
-                state: BackendState::Indexing,
-                vault: Some(config.vault.clone()),
+                state: initial_state,
+                vault: vault_str.map(str::to_string),
                 ..BackendStatus::default()
             };
             inner.generation
@@ -113,7 +134,9 @@ impl SidecarManager {
 
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(err) = start(&app, generation, &config, &legacy_db).await {
+            if let Err(err) =
+                start(&app, generation, &config, legacy_db.as_deref(), run_indexer).await
+            {
                 app.state::<SidecarManager>().update(
                     &app,
                     generation,
@@ -195,32 +218,42 @@ async fn start(
     app: &AppHandle,
     generation: u64,
     config: &BackendConfig,
-    legacy_db: &Path,
+    legacy_db: Option<&Path>,
+    run_indexer: bool,
 ) -> Result<(), String> {
     let manager = app.state::<SidecarManager>();
+    let vault = config.vault.as_deref().filter(|v| !v.is_empty());
     let embedding_model = config.embedding_model.as_deref().filter(|m| !m.is_empty());
 
-    // md-indexer only opens its HTTP port after the initial index is complete,
-    // so a healthy /health doubles as the "indexing finished" signal.
-    let indexer_port = free_port()?;
-    let legacy_db = legacy_db.is_file().then_some(legacy_db);
-    let args = indexer_args(&config.vault, legacy_db, indexer_port, embedding_model);
-    spawn(app, generation, Sidecar::Indexer, args, Vec::new())?;
-    if !wait_healthy(app, generation, indexer_port).await {
-        return Ok(());
+    if run_indexer {
+        let vault = vault.ok_or_else(|| "cannot index without a selected vault".to_string())?;
+        // md-indexer only opens its HTTP port after the initial index is complete,
+        // so a healthy /health doubles as the "indexing finished" signal.
+        let indexer_port = free_port()?;
+        let legacy_db = legacy_db.filter(|p| p.is_file());
+        let args = indexer_args(vault, legacy_db, indexer_port, embedding_model);
+        spawn(app, generation, Sidecar::Indexer, args, Vec::new())?;
+        if wait_healthy(app, generation, indexer_port).await.is_none() {
+            return Ok(());
+        }
+        manager.update(app, generation, BackendState::Starting, None, None);
     }
 
-    manager.update(app, generation, BackendState::Starting, None, None);
     let api_port = free_port()?;
-    let args = api_args(&config.vault, api_port, embedding_model);
+    let args = api_args(vault, api_port, embedding_model);
     let env_file = config.env_file.as_deref().filter(|p| !p.is_empty());
     spawn(app, generation, Sidecar::Api, args, api_env(env_file))?;
-    if !wait_healthy(app, generation, api_port).await {
+    let Some(indexed) = wait_healthy(app, generation, api_port).await else {
         return Ok(());
-    }
+    };
 
     let url = format!("http://{BIND_HOST}:{api_port}");
-    manager.update(app, generation, BackendState::Ready, Some(url), None);
+    let next_state = match (vault.is_some(), indexed) {
+        (false, _) => BackendState::Idle,
+        (true, true) => BackendState::Ready,
+        (true, false) => BackendState::Unindexed,
+    };
+    manager.update(app, generation, next_state, Some(url), None);
     Ok(())
 }
 
@@ -252,11 +285,13 @@ fn indexer_args(
     args
 }
 
-/// Arguments for `md-api`; it opens the index database that md-indexer resolved for the vault.
-fn api_args(vault: &str, port: u16, embedding_model: Option<&str>) -> Vec<String> {
+/// Arguments for `md-api`; it opens the index database that md-indexer resolved for the vault,
+/// or starts in in-memory discovery mode (`-allow-unindexed`) when no index exists yet.
+fn api_args(vault: Option<&str>, port: u16, embedding_model: Option<&str>) -> Vec<String> {
     let mut args = vec![
         "-vault".to_string(),
-        vault.to_string(),
+        vault.unwrap_or("").to_string(),
+        "-allow-unindexed".to_string(),
         "-host".to_string(),
         BIND_HOST.to_string(),
         "-port".to_string(),
@@ -330,33 +365,39 @@ fn spawn(
 }
 
 /// Polls `/health` until it answers, the sidecar fails, or the generation is superseded.
-async fn wait_healthy(app: &AppHandle, generation: u64, port: u16) -> bool {
+/// Returns `Some(indexed)` once healthy (`indexed` is false only when `/health` includes
+/// `"indexed":false`).
+async fn wait_healthy(app: &AppHandle, generation: u64, port: u16) -> Option<bool> {
     let manager = app.state::<SidecarManager>();
     while manager.is_active(generation) {
-        if health_ok(port).await {
-            return true;
+        if let Some(indexed) = health_ok(port).await {
+            return Some(indexed);
         }
         tokio::time::sleep(POLL_INTERVAL).await;
     }
-    false
+    None
 }
 
-async fn health_ok(port: u16) -> bool {
+async fn health_ok(port: u16) -> Option<bool> {
     let request = async {
         let mut stream = TcpStream::connect((BIND_HOST, port)).await?;
         stream
             .write_all(b"GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
             .await?;
-        let mut buf = [0u8; 32];
+        let mut buf = [0u8; 256];
         let n = stream.read(&mut buf).await?;
-        Ok::<bool, std::io::Error>(
-            buf[..n].starts_with(b"HTTP/1.") && buf[..n].windows(5).any(|w| w == b" 200 "),
-        )
+        let ok = buf[..n].starts_with(b"HTTP/1.") && buf[..n].windows(5).any(|w| w == b" 200 ");
+        if !ok {
+            return Ok::<Option<bool>, std::io::Error>(None);
+        }
+        let body = String::from_utf8_lossy(&buf[..n]);
+        let indexed = !body.contains("\"indexed\":false");
+        Ok(Some(indexed))
     };
-    matches!(
-        tokio::time::timeout(Duration::from_secs(2), request).await,
-        Ok(Ok(true))
-    )
+    match tokio::time::timeout(Duration::from_secs(2), request).await {
+        Ok(Ok(res)) => res,
+        _ => None,
+    }
 }
 
 fn kill_children(inner: &mut Inner) {
@@ -451,12 +492,13 @@ mod tests {
 
     #[test]
     fn api_args_use_the_vault_and_no_answer_model() {
-        let args = api_args("/v", 4712, None);
+        let args = api_args(Some("/v"), 4712, None);
         assert_eq!(
             args,
             [
                 "-vault",
                 "/v",
+                "-allow-unindexed",
                 "-host",
                 "127.0.0.1",
                 "-port",
@@ -466,11 +508,12 @@ mod tests {
             ]
         );
         assert!(!args.iter().any(|a| a == "-db" || a == "-model"));
-        assert!(api_args("/v", 4712, Some("bge-m3")).ends_with(&[
+        assert!(api_args(Some("/v"), 4712, Some("bge-m3")).ends_with(&[
             "-vectors=true".to_string(),
             "-embedding-model".to_string(),
             "bge-m3".to_string(),
         ]));
+        assert_eq!(api_args(None, 4712, None)[1], "");
     }
 
     #[test]

@@ -20,7 +20,22 @@ import { WorkspaceService } from './workspace.service';
       >
         {{ vault() ?? 'Kein Vault ausgewählt' }}
       </p>
-      <button hlmBtn variant="outline" type="button" (click)="pick()">Vault auswählen…</button>
+      <div class="flex flex-col gap-2">
+        <button hlmBtn variant="outline" type="button" [disabled]="busy()" (click)="pick()">
+          Vault auswählen…
+        </button>
+        @if (vault()) {
+          <button
+            hlmBtn
+            [variant]="unindexed() ? 'default' : 'outline'"
+            type="button"
+            [disabled]="busy()"
+            (click)="index()"
+          >
+            {{ unindexed() ? 'Vault indexieren' : 'Neu indexieren' }}
+          </button>
+        }
+      </div>
     </div>
   `,
 })
@@ -28,6 +43,11 @@ export class VaultPicker {
   private readonly workspace = inject(WorkspaceService);
 
   protected readonly vault = computed(() => this.workspace.settings().vault);
+  protected readonly unindexed = this.workspace.unindexed;
+  protected readonly busy = computed(() => {
+    const state = this.workspace.status().state;
+    return state === 'indexing' || state === 'starting';
+  });
 
   protected async pick(): Promise<void> {
     const selected = await open({ directory: true, multiple: false, title: 'Vault auswählen' });
@@ -38,6 +58,14 @@ export class VaultPicker {
       await this.workspace.selectVault(selected);
     } catch (err) {
       toast.error('Vault konnte nicht geöffnet werden', { description: String(err) });
+    }
+  }
+
+  protected async index(): Promise<void> {
+    try {
+      await this.workspace.indexVault();
+    } catch (err) {
+      toast.error('Indexierung fehlgeschlagen', { description: String(err) });
     }
   }
 }

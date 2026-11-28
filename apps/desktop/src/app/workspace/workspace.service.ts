@@ -47,6 +47,8 @@ export class WorkspaceService {
   readonly status = this.backend.status;
   readonly version = this.backend.version;
   readonly ready = computed(() => this.status().state === 'ready');
+  readonly unindexed = computed(() => this.status().state === 'unindexed');
+  readonly canListModels = computed(() => this.backend.apiBaseUrl() !== null);
 
   constructor() {
     effect(() => {
@@ -57,18 +59,18 @@ export class WorkspaceService {
     });
   }
 
-  /** Restores saved settings and starts the backend unless it is already running. */
+  /** Restores saved settings and starts md-api (for model discovery or existing vault index) unless already running. */
   async init(): Promise<void> {
     await this.backend.init();
     const saved = await this.settingsStore.load();
     this._settings.set(saved);
-    if (saved.vault && this.status().state === 'idle') {
-      await this.backend.applyConfig(this.backendConfig(saved, saved.vault));
+    if (this.status().state === 'idle' && !this.status().apiBaseUrl) {
+      await this.backend.applyConfig(this.backendConfig(saved));
     }
   }
 
   selectVault(vault: string): Promise<void> {
-    return this.update({ vault });
+    return this.update({ vault }, false);
   }
 
   /** Persists the answer model; no restart, it is sent with every question. */
@@ -80,13 +82,32 @@ export class WorkspaceService {
     await this.settingsStore.save(next);
   }
 
+  /**
+   * Persists the embedding model. If a vault is already indexed (`ready`), triggers re-indexing
+   * so missing embeddings for the new model are computed; if no vault is indexed yet (`unindexed`
+   * or `idle`), only saves the setting until the user explicitly clicks "Vault indexieren".
+   */
   selectEmbeddingModel(embeddingModel: string | null): Promise<void> {
     this._embeddingNotice.set(null);
-    return this.update({ embeddingModel });
+    const shouldReindex = this.status().state === 'ready' && Boolean(this._settings().vault);
+    return this.update({ embeddingModel }, shouldReindex);
   }
 
   selectEnvFile(envFile: string | null): Promise<void> {
-    return this.update({ envFile });
+    return this.update({ envFile }, false);
+  }
+
+  /** Explicitly runs `md-indexer` for the currently selected vault and embedding model. */
+  async indexVault(): Promise<void> {
+    const current = this._settings();
+    if (!current.vault) {
+      return;
+    }
+    await this.backend.indexVault({
+      vault: current.vault,
+      embeddingModel: current.embeddingModel,
+      envFile: current.envFile,
+    });
   }
 
   /** Records that vault excerpts may be sent to `provider` until the app closes. */
@@ -99,17 +120,27 @@ export class WorkspaceService {
     return this.backend.openRelease(url);
   }
 
-  private async update(patch: Partial<AppSettings>): Promise<void> {
+  private async update(patch: Partial<AppSettings>, runIndexer: boolean): Promise<void> {
     const next = { ...this._settings(), ...patch };
     this._settings.set(next);
     await this.settingsStore.save(next);
-    if (next.vault) {
-      await this.backend.applyConfig(this.backendConfig(next, next.vault));
+    if (runIndexer && next.vault) {
+      await this.backend.indexVault({
+        vault: next.vault,
+        embeddingModel: next.embeddingModel,
+        envFile: next.envFile,
+      });
+    } else {
+      await this.backend.applyConfig(this.backendConfig(next));
     }
   }
 
-  private backendConfig(settings: AppSettings, vault: string) {
-    return { vault, embeddingModel: settings.embeddingModel, envFile: settings.envFile };
+  private backendConfig(settings: AppSettings) {
+    return {
+      vault: settings.vault,
+      embeddingModel: settings.embeddingModel,
+      envFile: settings.envFile,
+    };
   }
 
   /**

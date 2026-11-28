@@ -11,12 +11,14 @@ import { WorkspaceService } from './workspace.service';
 describe('WorkspaceService', () => {
   let status: ReturnType<typeof signal<BackendStatus>>;
   let applied: BackendConfig[];
+  let indexed: BackendConfig[];
   let saved: AppSettings;
   let listModels: ReturnType<typeof vi.fn>;
 
   function setup(initial: AppSettings): WorkspaceService {
     status = signal<BackendStatus>({ state: 'idle', vault: null, apiBaseUrl: null, message: null, logTail: [] });
     applied = [];
+    indexed = [];
     saved = initial;
     listModels = vi.fn().mockResolvedValue({
       models: [{ name: 'qwen3:14b', size: 1 }],
@@ -29,10 +31,17 @@ describe('WorkspaceService', () => {
           provide: BackendService,
           useValue: {
             status,
-            apiBaseUrl: computed(() => (status().state === 'ready' ? status().apiBaseUrl : null)),
+            apiBaseUrl: computed(() =>
+              status().state === 'ready' || status().state === 'unindexed' || status().state === 'idle'
+                ? status().apiBaseUrl
+                : null,
+            ),
             init: vi.fn().mockResolvedValue(undefined),
             applyConfig: vi.fn(async (config: BackendConfig) => {
               applied.push(config);
+            }),
+            indexVault: vi.fn(async (config: BackendConfig) => {
+              indexed.push(config);
             }),
           },
         },
@@ -53,20 +62,42 @@ describe('WorkspaceService', () => {
 
   const claude = { provider: 'claude', name: 'claude-opus-5-5' };
 
-  it('restores the last vault and starts the backend with embedding model and .env path', async () => {
+  it('restores the last vault and starts md-api without running the indexer automatically', async () => {
     const workspace = setup({ vault: '/vault', answerModel: claude, embeddingModel: 'bge-m3', envFile: '/home/u/.env' });
 
     await workspace.init();
 
     expect(applied).toEqual([{ vault: '/vault', embeddingModel: 'bge-m3', envFile: '/home/u/.env' }]);
+    expect(indexed).toEqual([]);
   });
 
-  it('does not start anything without a saved vault', async () => {
+  it('starts md-api in discovery mode even without a saved vault so models can be selected first', async () => {
     const workspace = setup(EMPTY_SETTINGS);
 
     await workspace.init();
 
-    expect(applied).toEqual([]);
+    expect(applied).toEqual([{ vault: null, embeddingModel: null, envFile: null }]);
+    expect(indexed).toEqual([]);
+  });
+
+  it('triggers indexing explicitly via indexVault and on embedding model change when ready', async () => {
+    const workspace = setup({ vault: '/vault', answerModel: null, embeddingModel: null, envFile: null });
+    await workspace.init();
+    status.set({ state: 'unindexed', vault: '/vault', apiBaseUrl: 'http://127.0.0.1:1', message: null, logTail: [] });
+
+    // Changing embedding model while still unindexed does not trigger indexing yet
+    await workspace.selectEmbeddingModel('bge-m3');
+    expect(indexed).toEqual([]);
+    expect(applied.at(-1)).toEqual({ vault: '/vault', embeddingModel: 'bge-m3', envFile: null });
+
+    // Clicking "Vault indexieren" triggers indexVault
+    await workspace.indexVault();
+    expect(indexed).toEqual([{ vault: '/vault', embeddingModel: 'bge-m3', envFile: null }]);
+
+    // Once the vault is indexed (ready), changing the embedding model triggers re-indexing
+    status.set({ state: 'ready', vault: '/vault', apiBaseUrl: 'http://127.0.0.1:1', message: null, logTail: [] });
+    await workspace.selectEmbeddingModel('nomic-embed-text');
+    expect(indexed.at(-1)).toEqual({ vault: '/vault', embeddingModel: 'nomic-embed-text', envFile: null });
   });
 
   it('persists an answer model change without restarting the backend', async () => {
