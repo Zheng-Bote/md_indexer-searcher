@@ -18,6 +18,7 @@ Desktop client for md-indexer (Tauri v2, Angular 22, Spartan-ng). Pick a vault, 
 - Without an embedding model, `md-api` runs with `-vectors=false` (full-text and graph retrieval only).
 - `md-api` reads `~/.config/md-indexer/ai.yaml` as usual (Ollama host, context budget, …). Values chosen in the app take precedence.
 - Clicking a source opens the document viewer. It loads the original Markdown via `/api/document` (stored in the index, so the app never reads vault files), hides frontmatter, scrolls to the cited section and turns resolvable wikilinks into links. "Zurück" walks the link history back to the answer, "Schließen"/`Esc` returns directly. External links, images and `![[embeds]]` are shown as text.
+- The app displays its current version in the header (`vX.Y.Z`) and asynchronously checks `https://github.com/Zheng-Bote/md_indexer-searcher/releases/latest` once on startup via its web redirect (avoiding `api.github.com` rate limits). When a newer release is found, a clickable badge (`Neuere Version vX.Y.Z verfügbar`) opens the release page in the system default browser.
 - Settings are stored in `settings.json` in the app data directory (vault, answer model as `{provider, name}`, embedding model, `.env` path; older `model` entries are migrated).
 
 ## Development

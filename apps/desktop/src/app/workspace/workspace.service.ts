@@ -45,6 +45,7 @@ export class WorkspaceService {
   readonly embeddingNotice = this._embeddingNotice.asReadonly();
   readonly cloudConsent = this._cloudConsent.asReadonly();
   readonly status = this.backend.status;
+  readonly version = this.backend.version;
   readonly ready = computed(() => this.status().state === 'ready');
 
   constructor() {
@@ -91,6 +92,11 @@ export class WorkspaceService {
   /** Records that vault excerpts may be sent to `provider` until the app closes. */
   grantCloudConsent(provider: string): void {
     this._cloudConsent.update((granted) => new Set(granted).add(provider));
+  }
+
+  /** Opens a GitHub release page in the system default browser. */
+  openRelease(url: string): Promise<void> {
+    return this.backend.openRelease(url);
   }
 
   private async update(patch: Partial<AppSettings>): Promise<void> {

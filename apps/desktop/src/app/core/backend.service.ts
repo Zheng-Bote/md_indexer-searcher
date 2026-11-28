@@ -23,14 +23,24 @@ export interface BackendConfig {
   envFile: string | null;
 }
 
+/** Application version and optional latest GitHub release information. */
+export interface VersionStatus {
+  current: string;
+  latest: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+}
+
 const IDLE: BackendStatus = { state: 'idle', vault: null, apiBaseUrl: null, message: null, logTail: [] };
 
 /** Bridge to the Rust sidecar manager running md-indexer and md-api. */
 @Service()
 export class BackendService {
   private readonly _status = signal<BackendStatus>(IDLE);
+  private readonly _version = signal<VersionStatus | null>(null);
 
   readonly status = this._status.asReadonly();
+  readonly version = this._version.asReadonly();
   /** Base URL of md-api, only set while the backend is ready. */
   readonly apiBaseUrl = computed(() => {
     const status = this._status();
@@ -38,6 +48,7 @@ export class BackendService {
   });
 
   async init(): Promise<void> {
+    void this.checkVersion();
     await listen<BackendStatus>('backend-status', (event) => this._status.set(event.payload));
     this._status.set(await invoke<BackendStatus>('backend_status'));
   }
@@ -45,5 +56,18 @@ export class BackendService {
   /** Restarts the sidecars; progress arrives through status updates. */
   applyConfig(config: BackendConfig): Promise<void> {
     return invoke('apply_config', { ...config });
+  }
+
+  /** Opens the GitHub release URL in the system default browser. */
+  openRelease(url: string): Promise<void> {
+    return invoke('open_release_url', { url });
+  }
+
+  private async checkVersion(): Promise<void> {
+    try {
+      this._version.set(await invoke<VersionStatus>('version_status'));
+    } catch {
+      // Version check is non-critical; ignore errors on startup.
+    }
   }
 }
