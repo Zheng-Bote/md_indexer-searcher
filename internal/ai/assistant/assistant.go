@@ -102,6 +102,17 @@ func (a *Assistant) AskModel(ctx context.Context, question string, session *conv
 	return a.ask(ctx, question, session, ref, nil, nil)
 }
 
+// AskModelStream answers with the referenced model while streaming generated tokens via onToken.
+func (a *Assistant) AskModelStream(
+	ctx context.Context,
+	question string,
+	session *conversation.Session,
+	ref *model.ModelRef,
+	onToken func(token string),
+) (*model.Answer, error) {
+	return a.ask(ctx, question, session, ref, nil, onToken)
+}
+
 // TestModel sends a minimal ping prompt without vault context to the referenced model (or default
 // model when ref is nil) to verify connectivity, credentials, and latency.
 func (a *Assistant) TestModel(ctx context.Context, ref *model.ModelRef) (*model.ModelTestResult, error) {
