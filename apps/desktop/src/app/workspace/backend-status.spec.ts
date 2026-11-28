@@ -3,16 +3,24 @@
 
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { VersionStatus } from '../core/backend.service';
-import { UpdateBadge } from './backend-status';
+import { BackendStatus, VersionStatus } from '../core/backend.service';
+import { BackendNotice, UpdateBadge } from './backend-status';
 import { WorkspaceService } from './workspace.service';
 
-describe('UpdateBadge', () => {
+describe('UpdateBadge & BackendNotice', () => {
   let version: ReturnType<typeof signal<VersionStatus | null>>;
+  let status: ReturnType<typeof signal<BackendStatus>>;
   let openRelease: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     version = signal<VersionStatus | null>(null);
+    status = signal<BackendStatus>({
+      state: 'idle',
+      vault: null,
+      apiBaseUrl: null,
+      message: null,
+      logTail: [],
+    });
     openRelease = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -20,6 +28,7 @@ describe('UpdateBadge', () => {
           provide: WorkspaceService,
           useValue: {
             version,
+            status,
             openRelease,
           },
         },
@@ -62,5 +71,26 @@ describe('UpdateBadge', () => {
     expect(openRelease).toHaveBeenCalledWith(
       'https://github.com/Zheng-Bote/md_indexer-searcher/releases/tag/v0.6.0',
     );
+  });
+
+  it('renders a live progress bar with percentage during vault indexing', () => {
+    status.set({
+      state: 'indexing',
+      vault: '/vault',
+      apiBaseUrl: null,
+      message: null,
+      progress: { phase: 'embeddings', done: 64, total: 256 },
+      logTail: [],
+    });
+    const fixture = TestBed.createComponent(BackendNotice);
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    const bar = el.querySelector('[role="progressbar"]');
+    expect(bar).not.toBeNull();
+    expect(bar?.getAttribute('aria-valuenow')).toBe('64');
+    expect(bar?.getAttribute('aria-valuemax')).toBe('256');
+    expect(el.textContent).toContain('Embeddings werden berechnet');
+    expect(el.textContent).toContain('64 / 256 (25%)');
   });
 });

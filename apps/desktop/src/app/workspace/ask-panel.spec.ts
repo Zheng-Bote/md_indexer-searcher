@@ -162,10 +162,17 @@ describe('AskPanel', () => {
       ) as HTMLButtonElement
     ).click();
     await settle();
-    expect(ask).toHaveBeenCalledWith('erste Frage', {
-      provider: 'claude',
-      name: 'claude-opus-5-5',
-    });
+    expect(ask).toHaveBeenCalledWith(
+      'erste Frage',
+      {
+        provider: 'claude',
+        name: 'claude-opus-5-5',
+      },
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        onToken: expect.any(Function),
+      }),
+    );
     expect(el.textContent).toContain('Cloud · Claude');
 
     await submit('zweite Frage');
@@ -181,9 +188,41 @@ describe('AskPanel', () => {
     await submit('Frage');
     await settle();
 
-    expect(ask).toHaveBeenCalledWith('Frage', { provider: 'ollama', name: 'qwen3:14b' });
+    expect(ask).toHaveBeenCalledWith(
+      'Frage',
+      { provider: 'ollama', name: 'qwen3:14b' },
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        onToken: expect.any(Function),
+      }),
+    );
     expect(el.textContent).toContain('Lokal');
     expect(refreshModels).toHaveBeenCalledTimes(1);
+  });
+
+  it('streams tokens live and cancels an in-flight question when Abbrechen is clicked', async () => {
+    let capturedOptions: { signal?: AbortSignal; onToken?: (token: string) => void } | undefined;
+    ask.mockImplementation(
+      (_q: string, _m: unknown, opts: { signal?: AbortSignal; onToken?: (token: string) => void }) => {
+        capturedOptions = opts;
+        return new Promise<Answer>(() => {});
+      },
+    );
+
+    await submit('Streaming Frage');
+    capturedOptions?.onToken?.('Teil 1 ');
+    capturedOptions?.onToken?.('Teil 2');
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="streaming-preview"]')?.textContent).toContain(
+      'Teil 1 Teil 2',
+    );
+    const cancelBtn = el.querySelector('[data-testid="cancel-ask"]') as HTMLButtonElement;
+    expect(cancelBtn).not.toBeNull();
+
+    cancelBtn.click();
+    await settle();
+    expect(capturedOptions?.signal?.aborted).toBe(true);
   });
 
   it('does not ask while no answer model is available', async () => {

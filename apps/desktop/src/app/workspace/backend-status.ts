@@ -99,10 +99,32 @@ export class UpdateBadge {
       @case ('indexing') {
         <div hlmAlert>
           <h2 hlmAlertTitle>Vault wird indexiert</h2>
-          <p hlmAlertDescription>
-            Beim ersten Mal kann das mit Embeddings auf CPU mehrere Minuten dauern. Danach sind nur
-            geänderte Notizen betroffen.
-          </p>
+          <div hlmAlertDescription>
+            <p>
+              Beim ersten Mal kann das mit Embeddings auf CPU mehrere Minuten dauern. Danach sind nur
+              geänderte Notizen betroffen.
+            </p>
+            @if (status().progress; as prog) {
+              <div class="mt-3 flex flex-col gap-1.5" data-testid="indexing-progress">
+                <div class="flex items-center justify-between text-xs font-medium">
+                  <span>{{ prog.phase === 'embeddings' ? 'Embeddings werden berechnet' : 'Notizen werden gelesen' }}</span>
+                  <span>{{ prog.done }} / {{ prog.total }} ({{ percent(prog.done, prog.total) }}%)</span>
+                </div>
+                <div
+                  class="bg-secondary h-2 w-full overflow-hidden rounded-full"
+                  role="progressbar"
+                  [attr.aria-valuenow]="prog.done"
+                  [attr.aria-valuemin]="0"
+                  [attr.aria-valuemax]="prog.total"
+                >
+                  <div
+                    class="bg-primary h-full transition-all duration-200"
+                    [style.width.%]="percent(prog.done, prog.total)"
+                  ></div>
+                </div>
+              </div>
+            }
+          </div>
         </div>
       }
       @case ('error') {
@@ -126,4 +148,11 @@ export class UpdateBadge {
 })
 export class BackendNotice {
   protected readonly status = inject(WorkspaceService).status;
+
+  protected percent(done: number, total: number): number {
+    if (total <= 0) {
+      return 0;
+    }
+    return Math.min(100, Math.round((done / total) * 100));
+  }
 }

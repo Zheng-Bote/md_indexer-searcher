@@ -84,3 +84,13 @@ type GraphEdge struct {
 	Target   string `json:"target"`
 	Relation string `json:"relation"`
 }
+
+// VaultStats summarizes the indexed content and vector embedding coverage of a vault.
+type VaultStats struct {
+	Documents        int    `json:"documents"`
+	Sections         int    `json:"sections"`
+	Entities         int    `json:"entities"`
+	Links            int    `json:"links"`
+	EmbeddedSections int    `json:"embedded_sections"`
+	EmbeddingModel   string `json:"embedding_model,omitempty"`
+}

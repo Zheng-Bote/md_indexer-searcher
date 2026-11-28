@@ -54,7 +54,19 @@ describe('WorkspaceService', () => {
             }),
           },
         },
-        { provide: ApiClient, useValue: { listModels } },
+        {
+          provide: ApiClient,
+          useValue: {
+            listModels,
+            vaultStats: vi.fn().mockResolvedValue({
+              documents: 42,
+              sections: 120,
+              entities: 15,
+              links: 88,
+              embedded_sections: 120,
+            }),
+          },
+        },
       ],
     });
     return TestBed.inject(WorkspaceService);

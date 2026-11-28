@@ -1,40 +1,71 @@
-# SpecDD: Markdown Knowledge Indexer (md-indexer)
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
 
-## 1. System Intent
-The `md-indexer` system acts as a local knowledge graph, search engine and grounded AI assistant for Markdown-based note systems (like Obsidian).
-It maintains a strict one-way flow of information: Markdown files are the single Source of Truth. The SQLite database is a disposable, materialized index that can always be rebuilt from the vault.
+Spec: md-indexer
 
-## 2. Architecture & Layering
-*   **FS Layer (Watcher):** Monitors the filesystem for changes (`internal/watcher`). Never writes to markdown files.
-*   **Parser & Extractor Layer:** Parses Markdown to AST (`goldmark`), extracts Frontmatter, Sections, Links, Tags and Entities (`internal/parser`, `internal/service`).
-*   **Repository Layer:** Manages the SQLite database, FTS5 search index and section embeddings (`internal/repository`, `internal/embedding`).
-*   **Search / Graph Engine Layer:** Provides complex query capabilities (FTS, BFS, graph traversal, impact analysis) exclusively via the SQLite database (`internal/search`, `internal/graph`).
-*   **AI Layer (`internal/ai`):** Grounded question answering over the index: classification, query planning, hybrid retrieval (FTS + graph + entities + vectors), context building with secret redaction, prompt templating, citations and knowledge gaps. LLM and embedding backends are accessed only through provider interfaces (`internal/ai/provider`, `internal/embedding`).
-*   **API / CLI Layer:** Provides interfaces to the system: `md-indexer` (`cmd/indexer`), `md-search`, `md-api` and `md-ai`.
-*   **Client Apps (`apps/`):** Non-Go clients (e.g. `apps/desktop`, Tauri + Angular). They consume the system exclusively via `md-api` over HTTP and may run the Go binaries as local sidecar processes.
+Platform: Go/SQLite/Tauri/Angular
 
-## 3. Strict Rules (Must / Must Not / Forbids)
-*   **MUST** treat markdown files as immutable (Read-Only). No bidirectional sync.
-*   **MUST** limit writes inside a vault to `<vault>/.md_indexer/` (index database and its housekeeping files); only `md-indexer` writes there.
-*   **MUST** keep the SQLite index rebuildable from the vault; re-indexing MUST NOT drop valid section embeddings.
-*   **MUST** use Clean Architecture and Dependency Injection.
-*   **MUST NOT** use CGO dependencies (e.g., `modernc.org/sqlite` must be used).
-*   **MUST NOT** bypass the Search/Graph Engine or AI layer to access the database directly from API handlers.
-*   **MUST** keep the AI layer read-only on the database; only the Indexer/Repository layer writes to SQLite.
-*   **MUST** apply secret redaction (`internal/ai/contextbuilder`) to all vault content before it is passed to an LLM provider.
-*   **MUST** access LLM and embedding backends only through provider interfaces; provider-specific protocol code (HTTP requests, authentication, response parsing) lives only in `internal/ai/provider` and `internal/embedding`.
-*   **MUST NOT** pass secrets (API keys, tokens) via command-line arguments, write them to logs, or return them in API responses.
-*   **MUST** send vault content to a cloud LLM provider only for a model the user selected explicitly; whether a model is local is decided per model (local Ollama host and no `:cloud` model), not per provider.
-*   **MUST NOT** fall back from a failing provider to another provider or between local and cloud models.
-*   **MUST** read cloud API keys only from the process environment or md_indexer's `.env` inside the Go binaries; client apps pass at most the file path.
-*   **FORBIDS** the use of global variables for state management.
-*   **FORBIDS** writing any code that violates the standard Go project layout (`cmd/`, `internal/`).
-*   **MUST NOT** access the SQLite database or the vault's Markdown files directly from client apps under `apps/`.
-*   **MUST** bind HTTP servers (`md-indexer`, `md-api`, and sidecars started by client apps) to the loopback interface (`127.0.0.1`) by default; listening on other interfaces requires an explicit `-host` and logs a warning.
-*   **MUST NOT** send wildcard CORS headers (`Access-Control-Allow-Origin: *`).
+Purpose:
+  Local knowledge graph, full-text search engine, and grounded AI assistant for Markdown-based note systems.
+  Markdown files remain the immutable single source of truth; the SQLite database is a disposable,
+  materialized index that can always be rebuilt from the vault.
 
-## 4. Code Standards
-*   **Language:** All code documentation and comments must be in English.
-*   **Licensing:** All source code files must include an SPDX header (Apache-2.0).
-*   **Modularity:** `md-indexer`, `md-search`, `md-api` and `md-ai` are distinct binaries but share the `internal` core within a single Go module.
-*   **Testing:** New behaviour is covered by unit tests (`go test ./...`; for `apps/desktop` additionally `npm test` and `cargo test`).
+Structure:
+  ./cmd/indexer: md-indexer binary (filesystem watcher, Markdown parser, SQLite and embedding writer)
+  ./cmd/md-search: md-search CLI explorer
+  ./cmd/md-api: md-api HTTP REST server for search, graph traversal, document view, and grounded AI Q&A
+  ./cmd/md-ai: md-ai CLI grounded AI assistant and knowledge gap auditor
+  ./internal/watcher: Filesystem change monitor (read-only on Markdown files)
+  ./internal/parser: Goldmark AST Markdown parser extracting frontmatter, sections, links, tags, and entities
+  ./internal/service: Indexing and section embedding orchestration
+  ./internal/repository: SQLite database, FTS5 search index, and section embeddings persistence
+  ./internal/embedding: Embedding provider abstractions and Ollama vector client
+  ./internal/search: Search engine layer over the SQLite repository
+  ./internal/graph: Recursive CTE graph traversal and impact analysis engine
+  ./internal/ai: Grounded RAG pipeline (classifier, hybrid retriever, secret-redacting context builder, prompt, citations, gaps, LLM providers)
+  ./internal/api: HTTP health and REST API handlers
+  ./internal/vaultdb: Vault-local and user-data fallback database path resolution
+  ./internal/netaddr: Loopback-default address binding helper
+  ./apps/desktop: Tauri + Angular desktop client governed by ./apps/desktop/desktop.sdd
+  ./specs/features: GitHub Spec Kit feature specifications, architecture plans, and task breakdowns
+
+Owns:
+  ./cmd/**
+  ./internal/**
+  ./specs/**
+  ./docs/**
+  ./openapi.yaml
+  ./Makefile
+  ./README.md
+  ./CHANGELOG.md
+
+References:
+  ./apps/desktop/desktop.sdd
+
+Must:
+  Treat Markdown files in the vault as immutable (read-only) with a strict one-way flow from Markdown to SQLite.
+  Limit writes inside a vault to `<vault>/.md_indexer/` (index database and housekeeping files); only `md-indexer` writes there.
+  Keep the SQLite index rebuildable from the vault; re-indexing preserves valid section embeddings.
+  Use Clean Architecture and Dependency Injection across `cmd/` and `internal/`.
+  Keep the AI layer (`./internal/ai`) read-only on the database; only the indexer and repository layer write to SQLite.
+  Apply secret redaction (`@ContextBuilder` in `./internal/ai/contextbuilder`) to all vault content before passing it to an LLM provider.
+  Access LLM and embedding backends exclusively through provider interfaces (`./internal/ai/provider` and `./internal/embedding`).
+  Send vault content to a cloud LLM provider only for a model explicitly selected by the user; locality (`local` vs `cloud`) is decided per model.
+  Read cloud API keys only from the process environment or md_indexer's `.env` inside the Go binaries; client apps pass at most the file path.
+  Bind HTTP servers (`md-indexer`, `md-api`, and sidecars started by client apps) to the loopback interface (`127.0.0.1`) by default; listening on other interfaces requires an explicit `-host` flag and logs a warning.
+  Write all code documentation and comments in English and include an `Apache-2.0` SPDX header in all source files.
+  Cover new behavior with unit tests (`go test ./...`, `npm test`, `cargo test`).
+
+Must not:
+  Bypass the search/graph engine (`./internal/search`, `./internal/graph`) or AI layer (`./internal/ai`) to access SQLite directly from API handlers.
+  Pass secrets (API keys, tokens) via command-line arguments, write them to logs, or return them in API responses.
+  Fall back from a failing LLM provider to another provider or between local and cloud models.
+  Access the SQLite database or vault Markdown files directly from client apps under `./apps/`.
+  Send wildcard CORS headers (`Access-Control-Allow-Origin: *`).
+
+Forbids:
+  CGO dependencies (use pure-Go `modernc.org/sqlite`)
+  Global variables for application state management
+
+Done when:
+  All unit tests pass (`go test ./...`, `npm test`, and `cargo test`) and changes align with the active spec chain.

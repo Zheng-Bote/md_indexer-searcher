@@ -61,6 +61,7 @@ func (s *EmbeddingService) EmbedPending(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	log.Info().Str("model", model).Int("sections", len(pending)).Msg("Embedding sections")
+	log.Info().Int("done", 0).Int("total", len(pending)).Msg("Embedding progress")
 
 	done := 0
 	for start := 0; start < len(pending); start += embedBatchSize {

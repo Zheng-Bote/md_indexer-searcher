@@ -3,7 +3,7 @@
 
 import { computed, effect, inject, Service, signal, untracked } from '@angular/core';
 import { ApiClient } from '../core/api-client.service';
-import { ModelInfo, ModelRef } from '../core/api.types';
+import { ModelInfo, ModelRef, VaultStats } from '../core/api.types';
 import { BackendService } from '../core/backend.service';
 import { AppSettings, EMPTY_SETTINGS, SettingsService } from '../core/settings.service';
 import { checkSelection } from './model-options';
@@ -27,6 +27,7 @@ export class WorkspaceService {
   private readonly _answerNotice = signal<string | null>(null);
   private readonly _answerBlocked = signal(false);
   private readonly _embeddingNotice = signal<string | null>(null);
+  private readonly _stats = signal<VaultStats | null>(null);
   /** Cloud providers the user agreed to send vault excerpts to; kept until the app closes. */
   private readonly _cloudConsent = signal<ReadonlySet<string>>(new Set());
 
@@ -43,6 +44,7 @@ export class WorkspaceService {
   readonly answerBlocked = this._answerBlocked.asReadonly();
   /** Persistent notice about a missing embedding model; the setting itself is never changed. */
   readonly embeddingNotice = this._embeddingNotice.asReadonly();
+  readonly stats = this._stats.asReadonly();
   readonly cloudConsent = this._cloudConsent.asReadonly();
   readonly status = this.backend.status;
   readonly version = this.backend.version;
@@ -56,6 +58,11 @@ export class WorkspaceService {
       if (this.backend.apiBaseUrl()) {
         // Only the backend URL triggers a reload, not the signals refreshModels() reads.
         untracked(() => void this.refreshModels());
+      }
+      if (this.ready()) {
+        untracked(() => void this.refreshStats());
+      } else {
+        this._stats.set(null);
       }
     });
   }
@@ -142,6 +149,18 @@ export class WorkspaceService {
       embeddingModel: settings.embeddingModel,
       envFile: settings.envFile,
     };
+  }
+
+  /** Loads vault statistics when the vault is indexed (`ready`). */
+  async refreshStats(): Promise<void> {
+    if (!this.ready()) {
+      return;
+    }
+    try {
+      this._stats.set(await this.api.vaultStats());
+    } catch {
+      // Optional UI summary; ignore if the endpoint is unavailable.
+    }
   }
 
   /**

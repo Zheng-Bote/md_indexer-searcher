@@ -6,6 +6,7 @@ import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
+import { marked } from 'marked';
 import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
 import { AnswerView, formatDuration } from './answer-view';
@@ -42,14 +43,27 @@ import { WorkspaceService } from './workspace.service';
         } @else {
           <span class="text-muted-foreground text-xs">Strg+Enter zum Senden</span>
         }
-        <button hlmBtn type="submit" [disabled]="!canAsk()">
+        <div class="flex items-center gap-2">
           @if (busy()) {
-            <hlm-spinner aria-hidden="true" />
-            Antwort wird erzeugt… {{ elapsedLabel() }}
-          } @else {
-            Fragen
+            <button
+              hlmBtn
+              variant="outline"
+              type="button"
+              data-testid="cancel-ask"
+              (click)="cancel()"
+            >
+              Abbrechen
+            </button>
           }
-        </button>
+          <button hlmBtn type="submit" [disabled]="!canAsk()">
+            @if (busy()) {
+              <hlm-spinner aria-hidden="true" />
+              Antwort wird erzeugt… {{ elapsedLabel() }}
+            } @else {
+              Fragen
+            }
+          </button>
+        </div>
       </div>
     </form>
 
@@ -87,6 +101,11 @@ import { WorkspaceService } from './workspace.service';
           Auf CPU kann die Antwort mehrere Minuten dauern.
         </p>
       }
+      @if (busy() && streamingText()) {
+        <div class="rounded-lg border p-4" data-testid="streaming-preview">
+          <div class="answer-markdown" [innerHTML]="streamingHtml()"></div>
+        </div>
+      }
       @if (error(); as message) {
         <div hlmAlert variant="destructive" role="alert">
           <h3 hlmAlertTitle>Frage fehlgeschlagen</h3>
@@ -115,6 +134,10 @@ export class AskPanel {
 
   protected readonly question = signal('');
   protected readonly busy = signal(false);
+  protected readonly streamingText = signal('');
+  protected readonly streamingHtml = computed(() =>
+    marked.parse(this.streamingText(), { async: false }),
+  );
   protected readonly answer = signal<Answer | null>(null);
   protected readonly error = signal<string | null>(null);
   /** Time of the last completed request, shown with its answer. */
@@ -122,6 +145,7 @@ export class AskPanel {
   protected readonly openedSource = signal<SourceRef | null>(null);
   /** Element that opened the viewer; focus returns to it on close. */
   private opener: HTMLElement | null = null;
+  private abortController: AbortController | null = null;
   private readonly elapsedMs = signal(0);
   protected readonly elapsedLabel = computed(() => formatDuration(this.elapsedMs()));
   protected readonly answerBlocked = this.workspace.answerBlocked;
@@ -148,7 +172,14 @@ export class AskPanel {
   protected readonly pendingConsent = signal<string | null>(null);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(this.timer);
+      this.abortController?.abort();
+    });
+  }
+
+  protected cancel(): void {
+    this.abortController?.abort();
   }
 
   protected openSource(source: SourceCitation): void {
@@ -190,7 +221,11 @@ export class AskPanel {
   }
 
   private async send(): Promise<void> {
+    this.abortController?.abort();
+    const controller = new AbortController();
+    this.abortController = controller;
     this.busy.set(true);
+    this.streamingText.set('');
     this.error.set(null);
     this.answer.set(null);
     this.durationMs.set(null);
@@ -201,18 +236,32 @@ export class AskPanel {
       const answer = await this.api.ask(
         this.question().trim(),
         this.workspace.settings().answerModel,
+        {
+          signal: controller.signal,
+          onToken: (token: string) => this.streamingText.update((prev) => prev + token),
+        },
       );
+      if (controller.signal.aborted) {
+        return;
+      }
       this.durationMs.set(performance.now() - startedAt);
       this.answer.set(answer);
       // The answering model is now loaded; update the selector's "geladen" marks.
       void this.workspace.refreshModels();
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
       this.error.set(
         `${describeError(err)} (nach ${formatDuration(performance.now() - startedAt)} min)`,
       );
     } finally {
       clearInterval(this.timer);
-      this.busy.set(false);
+      if (this.abortController === controller) {
+        this.abortController = null;
+        this.busy.set(false);
+        this.streamingText.set('');
+      }
     }
   }
 }
