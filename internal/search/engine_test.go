@@ -39,6 +39,10 @@ func TestSearchEngine_AllMethods(t *testing.T) {
 		Links: []entities.Link{
 			{SourceDocID: "doc-service-a", TargetDocID: "doc-service-b"},
 		},
+		Sections: []entities.Section{
+			{ID: "doc-service-a-title", Heading: "ServiceA", Level: 1, Content: ""},
+			{ID: "doc-service-a-overview", Heading: "Overview", Level: 2, Content: "ServiceA handles authentication."},
+		},
 	}
 
 	doc2 := &entities.Document{
@@ -134,12 +138,15 @@ func TestSearchEngine_AllMethods(t *testing.T) {
 		t.Errorf("Expected nil/empty rels for GhostEntity, got %+v, err: %v", emptyRels, err)
 	}
 
-	// 9. Stats
-	stats, err := engine.Stats(ctx, "bge-m3")
+	// 9. Stats (empty title sections are excluded from embeddable section count; bge-m3 and bge-m3:latest both match)
+	if err := repo.SaveEmbedding(ctx, "doc-service-a-overview", []byte{1, 2, 3, 4}, 1, "bge-m3", "h1"); err != nil {
+		t.Fatalf("SaveEmbedding failed: %v", err)
+	}
+	stats, err := engine.Stats(ctx, "bge-m3:latest")
 	if err != nil {
 		t.Fatalf("Stats failed: %v", err)
 	}
-	if stats.Documents != 2 || stats.Entities != 2 || stats.Links != 1 || stats.EmbeddedSections != 0 {
+	if stats.Documents != 2 || stats.Sections != 1 || stats.Entities != 2 || stats.Links != 1 || stats.EmbeddedSections != 1 {
 		t.Errorf("Unexpected stats: %+v", stats)
 	}
 }

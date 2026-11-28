@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/md-indexer/internal/entities"
 )
@@ -182,6 +183,8 @@ func (r *SearchRepository) resolveLinks(ctx context.Context, docID, from string)
 
 // Stats returns counts of indexed documents, sections, resolved entities, links, and section
 // embeddings for embeddingModel (or all embeddings when embeddingModel is empty).
+// Note: EmbeddableSections only embeds non-empty sections (WHERE content != ''), so Sections
+// counts only non-empty embeddable sections to match EmbeddedSections.
 func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error) {
 	var st entities.VaultStats
 	st.EmbeddingModel = embeddingModel
@@ -190,7 +193,7 @@ func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*e
 		dest  *int
 	}{
 		{"SELECT COUNT(*) FROM documents", &st.Documents},
-		{"SELECT COUNT(*) FROM sections", &st.Sections},
+		{"SELECT COUNT(*) FROM sections s JOIN documents d ON d.id = s.document_id WHERE s.content != ''", &st.Sections},
 		{"SELECT COUNT(*) FROM entities WHERE type_id != 'unresolved'", &st.Entities},
 		{"SELECT COUNT(*) FROM links", &st.Links},
 	}
@@ -200,17 +203,27 @@ func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*e
 		}
 	}
 	if embeddingModel != "" {
+		base := strings.TrimSuffix(embeddingModel, ":latest")
 		err := r.db.QueryRowContext(
 			ctx,
-			"SELECT COUNT(*) FROM section_embeddings WHERE model = ? OR model = ?",
-			embeddingModel,
-			embeddingModel+":latest",
+			`SELECT COUNT(*) FROM section_embeddings se
+			 JOIN sections s ON s.id = se.section_id
+			 JOIN documents d ON d.id = s.document_id
+			 WHERE s.content != '' AND (se.model = ? OR se.model = ?)`,
+			base,
+			base+":latest",
 		).Scan(&st.EmbeddedSections)
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM section_embeddings").Scan(&st.EmbeddedSections); err != nil {
+		if err := r.db.QueryRowContext(
+			ctx,
+			`SELECT COUNT(*) FROM section_embeddings se
+			 JOIN sections s ON s.id = se.section_id
+			 JOIN documents d ON d.id = s.document_id
+			 WHERE s.content != ''`,
+		).Scan(&st.EmbeddedSections); err != nil {
 			return nil, err
 		}
 	}

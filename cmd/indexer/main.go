@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/md-indexer/internal/api"
+	aiconfig "github.com/md-indexer/internal/ai/config"
 	"github.com/md-indexer/internal/config"
 	"github.com/md-indexer/internal/embedding"
 	"github.com/md-indexer/internal/netaddr"
@@ -25,13 +26,16 @@ import (
 
 func main() {
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: time.RFC3339})
+	aiCfg := aiconfig.DefaultConfig()
+	_ = aiCfg.LoadDefaultFiles()
+	aiCfg.LoadFromEnv()
 
 	dir := flag.String("dir", ".", "Directory to index")
 	dbPath := flag.String("db", "", "Path to SQLite database (default: <dir>/.md_indexer/md_indexer.db, or the user data dir if the vault is not writable)")
 	port := flag.String("port", "8080", "HTTP server port")
 	host := flag.String("host", "127.0.0.1", "HTTP bind address; use 0.0.0.0 to listen on all interfaces (no authentication)")
 	embedModel := flag.String("embed-model", "", "Ollama embedding model for vector retrieval, e.g. bge-m3 (empty disables embeddings)")
-	ollamaHost := flag.String("ollama-host", "http://localhost:11434", "Ollama API host URL for embeddings")
+	ollamaHost := flag.String("ollama-host", aiCfg.OllamaHost, "Ollama API host URL for embeddings")
 	force := flag.Bool("force", false, "Force re-parsing all Markdown files and purge skipped/deleted entries without dropping unchanged embeddings")
 	migrateFrom := flag.String("migrate-from", "", "Legacy database to move to the resolved location once (with -wal/-shm), if that location has no database yet")
 	flag.Parse()

@@ -263,9 +263,16 @@ func (r *SQLiteRepository) EmbeddableSections(ctx context.Context) ([]Embeddable
 	return out, rows.Err()
 }
 
-// EmbeddingHashes maps section IDs to the content hash of their stored embedding for a model.
+// EmbeddingHashes maps section IDs to the content hash of their stored embedding for a model
+// (matching both "model" and "model:latest" so implicit Ollama tags do not cause re-embedding).
 func (r *SQLiteRepository) EmbeddingHashes(ctx context.Context, model string) (map[string]string, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT section_id, content_hash FROM section_embeddings WHERE model = ?", model)
+	base := strings.TrimSuffix(model, ":latest")
+	rows, err := r.db.QueryContext(
+		ctx,
+		"SELECT section_id, content_hash FROM section_embeddings WHERE model = ? OR model = ?",
+		base,
+		base+":latest",
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -357,10 +364,11 @@ func (r *SQLiteRepository) GetDocumentByPath(ctx context.Context, path string) (
 
 func (r *SQLiteRepository) Search(ctx context.Context, query string) ([]entities.SearchResult, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, title, snippet(fts_documents, 2, '<b>', '</b>', '...', 64) as snippet, rank 
-		FROM fts_documents 
+		SELECT f.id, COALESCE(d.path, ''), f.title, snippet(fts_documents, 2, '<b>', '</b>', '...', 64) as snippet, f.rank 
+		FROM fts_documents f
+		LEFT JOIN documents d ON d.id = f.id
 		WHERE fts_documents MATCH ? 
-		ORDER BY rank LIMIT 20`, query)
+		ORDER BY f.rank LIMIT 20`, query)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +377,7 @@ func (r *SQLiteRepository) Search(ctx context.Context, query string) ([]entities
 	var results []entities.SearchResult
 	for rows.Next() {
 		var res entities.SearchResult
-		if err := rows.Scan(&res.DocumentID, &res.Title, &res.Snippet, &res.Rank); err != nil {
+		if err := rows.Scan(&res.DocumentID, &res.Path, &res.Title, &res.Snippet, &res.Rank); err != nil {
 			return nil, err
 		}
 		results = append(results, res)

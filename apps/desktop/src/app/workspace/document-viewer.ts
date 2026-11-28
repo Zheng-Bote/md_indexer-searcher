@@ -26,6 +26,7 @@ import { DOC_LINK_PREFIX, renderDocument } from './markdown-document';
 /** A document to show, optionally scrolled to a section heading. */
 export interface SourceRef {
   path: string;
+  title?: string;
   section?: string;
 }
 
@@ -169,7 +170,9 @@ export class DocumentViewer {
     this.doc.set(null);
     this.backlinks.set([]);
     try {
-      const doc = await this.api.documentByPath(ref.path);
+      const doc = ref.path
+        ? await this.api.documentByPath(ref.path)
+        : await this.api.documentByTitle(ref.title ?? '');
       if (id !== this.requestId) {
         return;
       }

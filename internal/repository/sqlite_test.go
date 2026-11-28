@@ -198,8 +198,8 @@ func TestSQLiteRepository_CRUD_Search_AndBacklinks(t *testing.T) {
 	}
 	if len(searchResults) == 0 {
 		t.Errorf("Expected search results for 'encryption', got 0")
-	} else if searchResults[0].DocumentID != "doc-101" {
-		t.Errorf("Expected match for doc-101, got %s", searchResults[0].DocumentID)
+	} else if searchResults[0].DocumentID != "doc-101" || searchResults[0].Path != "/vault/DocA.md" {
+		t.Errorf("Expected match for doc-101 (/vault/DocA.md), got %+v", searchResults[0])
 	}
 
 	// 4. SearchRepository tests
