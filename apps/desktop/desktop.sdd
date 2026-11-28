@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+
+Spec: desktop
+
+Platform: Tauri/Rust/Angular/TypeScript
+
+Purpose:
+  Local desktop client for md-indexer managing the `md-indexer` and `md-api` sidecars on `127.0.0.1`,
+  vault and model selection, inline Markdown document viewing, and grounded Q&A.
+
+Structure:
+  ./src/app/core: Tauri IPC bridge (`@BackendService`), HTTP client for `md-api` (`@ApiClient`), and persisted settings (`@SettingsService`)
+  ./src/app/workspace: Vault picker, model selector, question panel, answer view, and inline Markdown document viewer
+  ./src-tauri/src: Rust Tauri shell, sidecar lifecycle manager (`@SidecarManager`), GitHub release version checker (`@VersionChecker`), and host hardware inspection
+
+Owns:
+  ./src/**
+  ./src-tauri/**
+  ./package.json
+  ./angular.json
+  ./tsconfig.json
+  ./README.md
+
+Must:
+  Consume vault data, models, and answers exclusively via `md-api` over HTTP on `127.0.0.1`.
+  Keep the WebView Content Security Policy restricted to local Tauri IPC (`connect-src ipc: http://ipc.localhost`).
+  Terminate all spawned sidecar processes when the application exits.
+  Sanitize rendered Markdown answers and documents before inserting HTML into the DOM.
+  Require explicit per-session user consent before sending vault excerpts to a cloud LLM provider.
+
+Must not:
+  Read or write vault Markdown files or open the SQLite index database directly from TypeScript or Rust.
+  Store or log cloud API keys in `settings.json` or pass them as command-line arguments to sidecars.
+
+Done when:
+  `npm test`, `npm run build`, and `cargo test` in `./src-tauri` pass.
