@@ -89,4 +89,28 @@ describe('ApiClient', () => {
       model: { provider: 'claude', name: 'claude-opus-5-5' },
     });
   });
+
+  it('tests the selected answer model and returns latency', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        success: true,
+        data: { model: 'qwen3:14b', provider: 'ollama', locality: 'local', duration_ms: 84 },
+      }),
+    );
+
+    const res = await client.testModel({ provider: 'ollama', name: 'qwen3:14b' });
+
+    expect(res).toEqual({
+      model: 'qwen3:14b',
+      provider: 'ollama',
+      locality: 'local',
+      duration_ms: 84,
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://127.0.0.1:4711/api/ai/models/test');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({
+      model: { provider: 'ollama', name: 'qwen3:14b' },
+    });
+  });
 });

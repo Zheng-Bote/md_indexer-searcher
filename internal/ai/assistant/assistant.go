@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/md-indexer/internal/ai/citations"
 	"github.com/md-indexer/internal/ai/classifier"
@@ -99,6 +100,35 @@ func (a *Assistant) Ask(ctx context.Context, question string, session *conversat
 // AskModel answers with the referenced model; nil uses the configured default model.
 func (a *Assistant) AskModel(ctx context.Context, question string, session *conversation.Session, ref *model.ModelRef) (*model.Answer, error) {
 	return a.ask(ctx, question, session, ref, nil, nil)
+}
+
+// TestModel sends a minimal ping prompt without vault context to the referenced model (or default
+// model when ref is nil) to verify connectivity, credentials, and latency.
+func (a *Assistant) TestModel(ctx context.Context, ref *model.ModelRef) (*model.ModelTestResult, error) {
+	tgt, err := a.resolve(ref)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	resp, err := tgt.provider.Generate(ctx, &model.GenerateRequest{
+		Model:       tgt.model,
+		Prompt:      "Respond only with OK.",
+		Temperature: 0,
+		MaxTokens:   16,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("llm test failed: %w", err)
+	}
+	answeredModel := resp.Model
+	if answeredModel == "" {
+		answeredModel = tgt.model
+	}
+	return &model.ModelTestResult{
+		Model:      answeredModel,
+		Provider:   tgt.provider.Name(),
+		Locality:   tgt.locality,
+		DurationMs: time.Since(start).Milliseconds(),
+	}, nil
 }
 
 // AskStream processes a single question, optionally reporting retrieval plan telemetry via onPlan

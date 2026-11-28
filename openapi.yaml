@@ -273,6 +273,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/ai/models/test:
+    post:
+      summary: Test Selected Answer Model Connectivity and Latency
+      description: >
+        Sends a minimal ping prompt without vault context to the specified answer model (or the default local model
+        when omitted) to verify connectivity, API key validity, and response latency in milliseconds.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:
+                  type: object
+                  required: [provider, name]
+                  properties:
+                    provider:
+                      type: string
+                      enum: [ollama, ollama-cloud, openrouter, nvidia, claude, gemini]
+                      example: "ollama"
+                    name:
+                      type: string
+                      example: "qwen3:14b"
+      responses:
+        '200':
+          description: Model responded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      model:
+                        type: string
+                        example: "qwen3:14b"
+                      provider:
+                        type: string
+                        example: "ollama"
+                      locality:
+                        type: string
+                        enum: [local, cloud]
+                      duration_ms:
+                        type: integer
+                        format: int64
+                        example: 142
+        '400':
+          description: Invalid payload or unknown model
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: AI assistant not configured (run md-api with -ai flag)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Provider test failed (authentication, rate limit, timeout, unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   schemas:
     APIResponse:

@@ -35,6 +35,14 @@ export interface ModelRef {
   name: string;
 }
 
+/** Result of POST /api/ai/models/test. */
+export interface ModelTestResult {
+  model: string;
+  provider: string;
+  locality: Locality;
+  duration_ms: number;
+}
+
 /** Display names of the provider IDs used by md-api. */
 export const PROVIDER_NAMES: Record<string, string> = {
   ollama: 'Ollama',

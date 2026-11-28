@@ -383,4 +383,36 @@ func TestRESTServer_AskWithModel(t *testing.T) {
 			}
 		})
 	}
+
+	// Test POST /api/ai/models/test
+	testCases := []struct {
+		name, body, wantKind string
+		wantStatus           int
+	}{
+		{"default local model", `{}`, "", http.StatusOK},
+		{"cloud model", `{"model":{"provider":"claude","name":"claude-opus-5-5"}}`, "", http.StatusOK},
+		{"unknown model", `{"model":{"provider":"groq","name":"llama"}}`, "", http.StatusBadRequest},
+		{"rate limit", `{"model":{"provider":"openrouter","name":"x:free"}}`, provider.ErrKindRateLimit, http.StatusBadGateway},
+	}
+	for _, tc := range testCases {
+		t.Run("test_"+tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai/models/test", strings.NewReader(tc.body)))
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			var body struct {
+				Success   bool                  `json:"success"`
+				Data      model.ModelTestResult `json:"data"`
+				ErrorKind string                `json:"error_kind"`
+			}
+			json.Unmarshal(rec.Body.Bytes(), &body)
+			if body.ErrorKind != tc.wantKind {
+				t.Errorf("error_kind %q, want %q", body.ErrorKind, tc.wantKind)
+			}
+			if tc.wantStatus == http.StatusOK && (!body.Success || body.Data.Model == "") {
+				t.Errorf("unexpected test result %+v", body.Data)
+			}
+		})
+	}
 }
