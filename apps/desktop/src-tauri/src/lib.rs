@@ -10,13 +10,13 @@ use sysinfo::SystemInfo;
 use tauri::{AppHandle, Manager, RunEvent, State};
 use version::{VersionChecker, VersionStatus};
 
-/// Restarts the sidecars for the given vault and models. Returns once the startup is
-/// scheduled; readiness is reported through `backend-status` events.
+/// Starts or restarts `md-api` for the given vault (or in discovery mode without a vault) without
+/// running `md-indexer` first. Readiness is reported through `backend-status` events.
 #[tauri::command]
 fn apply_config(
     app: AppHandle,
     manager: State<'_, SidecarManager>,
-    vault: String,
+    vault: Option<String>,
     embedding_model: Option<String>,
     env_file: Option<String>,
 ) -> Result<(), String> {
@@ -27,6 +27,27 @@ fn apply_config(
             embedding_model,
             env_file,
         },
+        false,
+    )
+}
+
+/// Runs `md-indexer` for the selected vault and then starts `md-api`.
+#[tauri::command]
+fn index_vault(
+    app: AppHandle,
+    manager: State<'_, SidecarManager>,
+    vault: String,
+    embedding_model: Option<String>,
+    env_file: Option<String>,
+) -> Result<(), String> {
+    manager.apply(
+        &app,
+        BackendConfig {
+            vault: Some(vault),
+            embedding_model,
+            env_file,
+        },
+        true,
     )
 }
 
@@ -68,6 +89,7 @@ pub fn run() {
         .manage(VersionChecker::default())
         .invoke_handler(tauri::generate_handler![
             apply_config,
+            index_vault,
             backend_status,
             version_status,
             open_release_url,

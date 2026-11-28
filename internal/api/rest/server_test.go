@@ -159,6 +159,14 @@ func TestRESTServer_AllEndpoints(t *testing.T) {
 		})
 	}
 
+	// Test /health indexed=false when WithIndexed(false) is set
+	reqUnindexed := httptest.NewRequest(http.MethodGet, "/health", nil)
+	wUnindexed := httptest.NewRecorder()
+	NewServer(search.NewSearchEngine(repo)).WithIndexed(false).Handler().ServeHTTP(wUnindexed, reqUnindexed)
+	if wUnindexed.Code != http.StatusOK || !strings.Contains(wUnindexed.Body.String(), `"indexed":false`) {
+		t.Errorf("expected indexed:false on /health, got %d: %s", wUnindexed.Code, wUnindexed.Body.String())
+	}
+
 	// Test /api/ai/ask without assistant (501 Not Implemented)
 	reqAI := httptest.NewRequest("POST", "/api/ai/ask", strings.NewReader(`{"question":"test"}`))
 	wAI := httptest.NewRecorder()
@@ -380,6 +388,38 @@ func TestRESTServer_AskWithModel(t *testing.T) {
 			}
 			if tc.wantStatus == http.StatusOK && (body.Data.Answer != "cloud answer" || body.Data.Locality != model.LocalityCloud) {
 				t.Errorf("unexpected answer %+v", body.Data)
+			}
+		})
+	}
+
+	// Test POST /api/ai/models/test
+	testCases := []struct {
+		name, body, wantKind string
+		wantStatus           int
+	}{
+		{"default local model", `{}`, "", http.StatusOK},
+		{"cloud model", `{"model":{"provider":"claude","name":"claude-opus-5-5"}}`, "", http.StatusOK},
+		{"unknown model", `{"model":{"provider":"groq","name":"llama"}}`, "", http.StatusBadRequest},
+		{"rate limit", `{"model":{"provider":"openrouter","name":"x:free"}}`, provider.ErrKindRateLimit, http.StatusBadGateway},
+	}
+	for _, tc := range testCases {
+		t.Run("test_"+tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai/models/test", strings.NewReader(tc.body)))
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			var body struct {
+				Success   bool                  `json:"success"`
+				Data      model.ModelTestResult `json:"data"`
+				ErrorKind string                `json:"error_kind"`
+			}
+			json.Unmarshal(rec.Body.Bytes(), &body)
+			if body.ErrorKind != tc.wantKind {
+				t.Errorf("error_kind %q, want %q", body.ErrorKind, tc.wantKind)
+			}
+			if tc.wantStatus == http.StatusOK && (!body.Success || body.Data.Model == "") {
+				t.Errorf("unexpected test result %+v", body.Data)
 			}
 		})
 	}

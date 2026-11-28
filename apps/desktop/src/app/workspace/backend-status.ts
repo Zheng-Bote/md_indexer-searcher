@@ -10,6 +10,7 @@ import { WorkspaceService } from './workspace.service';
 
 const LABELS: Record<BackendState, string> = {
   idle: 'Kein Vault',
+  unindexed: 'Nicht indexiert',
   indexing: 'Indexiere Vault…',
   starting: 'Starte KI-Backend…',
   ready: 'Bereit',
@@ -80,7 +81,19 @@ export class UpdateBadge {
       @case ('idle') {
         <div hlmAlert>
           <h2 hlmAlertTitle>Kein Vault ausgewählt</h2>
-          <p hlmAlertDescription>Wähle links einen Vault-Ordner aus, um Fragen zu stellen.</p>
+          <p hlmAlertDescription>
+            Wähle links zuerst das gewünschte Modell und einen Vault-Ordner aus, und starte danach
+            die Indexierung.
+          </p>
+        </div>
+      }
+      @case ('unindexed') {
+        <div hlmAlert>
+          <h2 hlmAlertTitle>Vault noch nicht indexiert</h2>
+          <p hlmAlertDescription>
+            Prüfe links das ausgewählte Antwort- und Embedding-Modell und klicke anschließend auf
+            „Vault indexieren“, um den Index aufzubauen.
+          </p>
         </div>
       }
       @case ('indexing') {

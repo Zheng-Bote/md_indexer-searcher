@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"net/http"
 	"os"
@@ -45,14 +46,19 @@ func main() {
 	maxContextTokens := flag.Int("max-context-tokens", aiCfg.MaxContextTokens, "Max context token budget for AI endpoint")
 	timeoutSec := flag.Int("timeout", aiCfg.TimeoutSeconds, "LLM request timeout in seconds")
 	envFile := flag.String("env-file", aiCfg.EnvFile, "Path to md_indexer's .env with cloud provider keys (default: MD_AI_ENV_FILE or ~/.config/md-indexer/.env)")
+	allowUnindexed := flag.Bool("allow-unindexed", false, "Start with an in-memory database when no vault index exists yet (for model discovery)")
 	flag.Parse()
 
+	indexed := true
 	if *dbPath == "" {
-		path, err := resolveDB(*vault)
+		path, ok, err := resolveDBOrMemory(*vault, *allowUnindexed)
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to resolve database")
 		}
 		*dbPath = path
+		indexed = ok
+	} else if *dbPath == ":memory:" {
+		indexed = false
 	}
 
 	repo, err := repository.NewSQLiteRepository(*dbPath)
@@ -63,7 +69,7 @@ func main() {
 
 	searchEngine := search.NewSearchEngine(repo)
 
-	server := rest.NewServer(searchEngine)
+	server := rest.NewServer(searchEngine).WithIndexed(indexed)
 
 	if *aiEnabled || os.Getenv("MD_API_ENABLE_AI") == "true" {
 		if *aiConfigFile != "" {
@@ -135,6 +141,22 @@ func resolveDB(vault string) (string, error) {
 		return "", err
 	}
 	return vaultdb.ForReader(vault, dataDir)
+}
+
+// resolveDBOrMemory returns the vault's existing index database, or ":memory:" with indexed=false
+// when allowUnindexed is true and either no vault is set or the vault has not been indexed yet.
+func resolveDBOrMemory(vault string, allowUnindexed bool) (path string, indexed bool, err error) {
+	if allowUnindexed && vault == "" {
+		return ":memory:", false, nil
+	}
+	path, err = resolveDB(vault)
+	if err == nil {
+		return path, true, nil
+	}
+	if allowUnindexed && errors.Is(err, vaultdb.ErrNoIndex) {
+		return ":memory:", false, nil
+	}
+	return "", false, err
 }
 
 // newRegistry loads the .env file and registers the enabled cloud providers next to the local Ollama daemon.

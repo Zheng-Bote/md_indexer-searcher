@@ -160,6 +160,14 @@ type ModelRef struct {
 	Name     string `json:"name"`
 }
 
+// ModelTestResult reports reachability and latency of a tested generation model.
+type ModelTestResult struct {
+	Model      string `json:"model"`
+	Provider   string `json:"provider"`
+	Locality   string `json:"locality"`
+	DurationMs int64  `json:"duration_ms"`
+}
+
 // SourceCitation represents a cited document or section in the answer.
 type SourceCitation struct {
 	Path    string `json:"path"`
