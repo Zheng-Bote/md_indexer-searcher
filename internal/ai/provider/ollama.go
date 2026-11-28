@@ -412,7 +412,17 @@ func (p *OllamaProvider) doRequest(ctx context.Context, req *model.GenerateReque
 		httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
 	}
 
-	resp, err := p.httpClient.Do(httpReq)
+	client := p.httpClient
+	if stream && client != nil && client.Timeout > 0 {
+		// http.Client.Timeout aborts the entire response body stream after a fixed wall-clock
+		// duration (e.g. 120s if timeout_seconds: 120 is set in ai.yaml), even while tokens are
+		// actively streaming. For streaming requests, rely on ctx cancellation instead.
+		copyClient := *client
+		copyClient.Timeout = 0
+		client = &copyClient
+	}
+
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, transportError(p.name, fmt.Errorf("call %s: %w", endpoint, err))
 	}

@@ -101,15 +101,15 @@ import { WorkspaceService } from './workspace.service';
           Auf CPU kann die Antwort mehrere Minuten dauern.
         </p>
       }
-      @if (busy() && streamingText()) {
-        <div class="rounded-lg border p-4" data-testid="streaming-preview">
-          <div class="answer-markdown" [innerHTML]="streamingHtml()"></div>
-        </div>
-      }
       @if (error(); as message) {
         <div hlmAlert variant="destructive" role="alert">
           <h3 hlmAlertTitle>Frage fehlgeschlagen</h3>
           <p hlmAlertDescription>{{ message }}</p>
+        </div>
+      }
+      @if (streamingText() && (busy() || !answer())) {
+        <div class="rounded-lg border p-4" data-testid="streaming-preview">
+          <div class="answer-markdown" [innerHTML]="streamingHtml()"></div>
         </div>
       }
       @if (answer(); as result) {
@@ -242,14 +242,17 @@ export class AskPanel {
         },
       );
       if (controller.signal.aborted) {
+        this.streamingText.set('');
         return;
       }
       this.durationMs.set(performance.now() - startedAt);
       this.answer.set(answer);
+      this.streamingText.set('');
       // The answering model is now loaded; update the selector's "geladen" marks.
       void this.workspace.refreshModels();
     } catch (err) {
       if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        this.streamingText.set('');
         return;
       }
       this.error.set(
@@ -260,7 +263,6 @@ export class AskPanel {
       if (this.abortController === controller) {
         this.abortController = null;
         this.busy.set(false);
-        this.streamingText.set('');
       }
     }
   }
