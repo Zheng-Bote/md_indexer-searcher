@@ -104,6 +104,15 @@ export interface DocumentView {
   links: ResolvedLink[] | null;
 }
 
+/** One FTS5 search hit returned by GET /api/search?q=. */
+export interface SearchResult {
+  document_id: string;
+  path: string;
+  title: string;
+  snippet: string;
+  rank: number;
+}
+
 /** Payload of GET /api/stats. */
 export interface VaultStats {
   documents: number;

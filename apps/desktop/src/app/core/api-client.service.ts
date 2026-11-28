@@ -11,6 +11,7 @@ import {
   ModelsResponse,
   ModelTestResult,
   ProviderErrorKind,
+  SearchResult,
   VaultStats,
 } from './api.types';
 import { BackendService } from './backend.service';
@@ -107,6 +108,25 @@ export class ApiClient {
   /** Loads an indexed document by its exact path. */
   documentByPath(path: string): Promise<DocumentView> {
     return this.request<DocumentView>(`/api/document?${new URLSearchParams({ path })}`);
+  }
+
+  /** Resolves an indexed document by title relative to `from`. */
+  documentByTitle(title: string, from = ''): Promise<DocumentView> {
+    return this.request<DocumentView>(`/api/document?${new URLSearchParams({ title, from })}`);
+  }
+
+  /** Searches indexed notes via SQLite FTS5 BM25 ranking. */
+  search(query: string): Promise<SearchResult[]> {
+    return this.request<{ results: SearchResult[] | null }>(
+      `/api/search?${new URLSearchParams({ q: query })}`,
+    ).then((r) => r.results ?? []);
+  }
+
+  /** Returns the titles of documents linking to `title`. */
+  backlinks(title: string): Promise<string[]> {
+    return this.request<string[] | null>(`/api/backlinks/${encodeURIComponent(title)}`).then(
+      (b) => b ?? [],
+    );
   }
 
   /** Returns counts of indexed notes, sections, entities, links and section embeddings. */

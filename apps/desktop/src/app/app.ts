@@ -7,12 +7,13 @@ import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { AskPanel } from './workspace/ask-panel';
 import { BackendBadge, BackendNotice, UpdateBadge } from './workspace/backend-status';
 import { ModelSelector } from './workspace/model-selector';
+import { SearchPanel } from './workspace/search-panel';
 import { VaultPicker } from './workspace/vault-picker';
 import { WorkspaceService } from './workspace/workspace.service';
 
 @Component({
   selector: 'app-root',
-  imports: [AskPanel, BackendBadge, BackendNotice, HlmToasterImports, ModelSelector, UpdateBadge, VaultPicker],
+  imports: [AskPanel, BackendBadge, BackendNotice, HlmToasterImports, ModelSelector, SearchPanel, UpdateBadge, VaultPicker],
   template: `
     <div class="flex h-dvh flex-col">
       <header class="flex items-center justify-between border-b px-4 py-3">
@@ -34,6 +35,7 @@ import { WorkspaceService } from './workspace/workspace.service';
         </aside>
         <main class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           <app-backend-notice />
+          <app-search-panel />
           <app-ask-panel />
         </main>
       </div>
