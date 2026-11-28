@@ -100,7 +100,14 @@ func (p *OpenAICompatProvider) GenerateStream(ctx context.Context, req *model.Ge
 	httpReq.Header.Set("Accept", "text/event-stream")
 	httpReq.Header.Set("Authorization", "Bearer "+p.apiKey)
 
-	resp, err := p.httpClient.Do(httpReq)
+	client := p.httpClient
+	if client != nil && client.Timeout > 0 {
+		copyClient := *client
+		copyClient.Timeout = 0
+		client = &copyClient
+	}
+
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, transportError(p.name, err)
 	}
