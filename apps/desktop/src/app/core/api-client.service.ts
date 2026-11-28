@@ -9,6 +9,7 @@ import {
   DocumentView,
   ModelRef,
   ModelsResponse,
+  ModelTestResult,
   ProviderErrorKind,
 } from './api.types';
 import { BackendService } from './backend.service';
@@ -48,6 +49,15 @@ export class ApiClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(model ? { question, model } : { question }),
+    });
+  }
+
+  /** Tests connectivity, API key validity and latency of the selected answer model without vault context. */
+  testModel(model?: ModelRef | null): Promise<ModelTestResult> {
+    return this.request<ModelTestResult>('/api/ai/models/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(model ? { model } : {}),
     });
   }
 

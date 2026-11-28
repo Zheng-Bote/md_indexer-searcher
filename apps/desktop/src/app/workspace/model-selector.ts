@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Zheng-Bote
 // SPDX-License-Identifier: Apache-2.0
 
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { toast } from '@spartan-ng/brain/sonner';
 import { open } from '@tauri-apps/plugin-dialog';
+import { ApiClient } from '../core/api-client.service';
+import { ModelTestResult } from '../core/api.types';
+import { describeError } from './ask-panel';
 import {
   answerModelGroups,
   embeddingModels,
@@ -47,6 +50,27 @@ const NO_EMBEDDING = '';
         }
         @if (workspace.answerNotice(); as notice) {
           <p class="text-destructive text-xs" role="status">{{ notice }}</p>
+        }
+        <div class="flex items-center gap-2 pt-1">
+          <button
+            hlmBtn
+            variant="outline"
+            size="sm"
+            type="button"
+            data-testid="test-answer-model"
+            [disabled]="disabled() || testing()"
+            (click)="testAnswerModel()"
+          >
+            {{ testing() ? 'Teste Modell…' : 'Modell testen' }}
+          </button>
+          @if (testResult(); as res) {
+            <span class="text-xs text-emerald-600 dark:text-emerald-400" role="status">
+              OK ({{ res.duration_ms }} ms)
+            </span>
+          }
+        </div>
+        @if (testError(); as err) {
+          <p class="text-destructive text-xs" role="alert">{{ err }}</p>
         }
       </div>
 
@@ -117,9 +141,13 @@ const NO_EMBEDDING = '';
   `,
 })
 export class ModelSelector {
+  private readonly api = inject(ApiClient);
   protected readonly workspace = inject(WorkspaceService);
   protected readonly noEmbedding = NO_EMBEDDING;
   protected readonly label = modelLabel;
+  protected readonly testing = signal(false);
+  protected readonly testResult = signal<ModelTestResult | null>(null);
+  protected readonly testError = signal<string | null>(null);
 
   protected readonly answerGroups = computed(() => answerModelGroups(this.workspace.models()));
   protected readonly embeddingOptions = computed(() => embeddingModels(this.workspace.models()));
@@ -142,7 +170,27 @@ export class ModelSelector {
 
   protected onAnswerModel(value: string | null | undefined): void {
     if (value && value !== this.answerKey()) {
+      this.testResult.set(null);
+      this.testError.set(null);
       this.apply(this.workspace.selectAnswerModel(parseModelKey(value)));
+    }
+  }
+
+  protected async testAnswerModel(): Promise<void> {
+    if (this.testing()) {
+      return;
+    }
+    this.testing.set(true);
+    this.testResult.set(null);
+    this.testError.set(null);
+    try {
+      const res = await this.api.testModel(this.workspace.settings().answerModel);
+      this.testResult.set(res);
+      void this.workspace.refreshModels();
+    } catch (err) {
+      this.testError.set(describeError(err));
+    } finally {
+      this.testing.set(false);
     }
   }
 

@@ -177,6 +177,28 @@ func (s *Server) Handler() http.Handler {
 		respondJSON(w, ans, nil)
 	})
 
+	r.Post("/api/ai/models/test", func(w http.ResponseWriter, r *http.Request) {
+		if s.assistant == nil {
+			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
+			return
+		}
+		var req struct {
+			Model *model.ModelRef `json:"model,omitempty"`
+		}
+		if r.ContentLength != 0 {
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, `{"success":false,"error":"invalid model test payload"}`, http.StatusBadRequest)
+				return
+			}
+		}
+		res, err := s.assistant.TestModel(r.Context(), req.Model)
+		if err != nil {
+			respondAskError(w, err)
+			return
+		}
+		respondJSON(w, res, nil)
+	})
+
 	r.Get("/api/ai/models", func(w http.ResponseWriter, r *http.Request) {
 		if s.modelLister == nil {
 			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
