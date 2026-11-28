@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.6.0] - 2026-11-28
+
+### Added
+- **App version & GitHub release update check (`#46`):** The desktop app header displays the running version (`v0.6.0`) and asynchronously checks `https://github.com/Zheng-Bote/md_indexer-searcher/releases/latest` once on startup via its HTTP web redirect (avoiding `api.github.com` rate limits). When a newer release is available, a clickable badge (`Neuere Version vX.Y.Z verfügbar`) opens the release page in the system default browser.
+- **Manual indexing control & pre-index model discovery (`#47`, `#50`):** `md-api -allow-unindexed` starts in in-memory discovery mode when no vault index exists yet (`"indexed": false` on `/health`), so models can be discovered and chosen immediately on app start. Selecting an unindexed vault enters the `Nicht indexiert` state without auto-starting `md-indexer`; users trigger indexing explicitly via **"Vault indexieren"** (or **"Neu indexieren"**). Changing the embedding model on an indexed vault automatically triggers re-indexing for missing embeddings.
+- **Answer model connectivity & latency test (`#48`, `#51`):** Added `POST /api/ai/models/test` (`Assistant.TestModel`) and a **"Modell testen"** button beneath the answer model selector that sends a minimal ping prompt without vault context and reports response latency (`OK (<ms> ms)`) or classified provider errors.
+- **Hardware-aware model recommendations (`#49`, `#52`):** Added Tauri `system_info` hardware inspection (total RAM in GiB, CPU cores, OS, architecture) and clickable recommendation badges beneath the answer model (`Lokal` / `Cloud`) and embedding model selectors tailored for Markdown/text Q&A.
+- **Live indexing & embedding progress bar (`#54`, `#59`):** `md-indexer` reports structured file and section-embedding progress (`done` / `total`), which the Tauri sidecar manager forwards to the frontend to render a live progress bar with percentage in `BackendNotice`.
+- **Vault statistics & embedding coverage indicator (`#55`, `#60`):** Added `GET /api/stats` and a compact summary under the vault picker (`<N> Notizen · <M> Entitäten · <E>/<S> Embeddings`) with a hint when embeddings are incomplete for the selected embedding model.
+- **SSE token streaming & request cancellation (`#56`, `#61`):** Added `POST /api/ai/ask/stream` (`text/event-stream`) and live incremental Markdown preview in `AskPanel` together with an **"Abbrechen"** button (`AbortController`).
+- **Fast FTS note search & backlinks browser (`#57`, `#62`):** Added `SearchPanel` for instant SQLite FTS5 note search (`GET /api/search?q=`) without calling an LLM, opening results directly in `DocumentViewer` with clickable incoming backlinks (`GET /api/backlinks/{title}`).
+
+### Changed
+- **SpecDD 1.5 alignment (`#53`, `#58`):** Converted `md-indexer.sdd` to canonical line-oriented SpecDD 1.5 syntax and added `apps/desktop/desktop.sdd`.
+
+### Fixed
+- **FTS search result paths & resilient batch embeddings (`#63`, `#64`):** `SQLiteRepository.Search` now joins `documents.path` so search hits open directly in `DocumentViewer`. `SearchRepository.Stats` counts only non-empty embeddable sections and matches implicit `:latest` tags. `EmbeddingService.EmbedPending` falls back to per-section embedding when a batch fails, `md-indexer` loads `ai.yaml` / `MD_AI_OLLAMA_HOST`, `build.rs` watches `src-tauri/binaries`, and streaming LLM requests disable the fixed `http.Client.Timeout` so long streams (>2 min) complete without aborting.
+
 ## [v0.5.0] - 2026-10-24
 
 ### Added
