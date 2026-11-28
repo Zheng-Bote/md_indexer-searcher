@@ -73,6 +73,26 @@ export interface SourceRef {
             [innerHTML]="html()"
             (click)="onContentClick($event)"
           ></article>
+          @if (backlinks().length > 0) {
+            <footer class="mt-6 border-t pt-4" data-testid="document-backlinks">
+              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide">
+                Backlinks ({{ backlinks().length }})
+              </h3>
+              <div class="flex flex-wrap gap-1.5">
+                @for (bl of backlinks(); track bl) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    (click)="openBacklink(bl)"
+                  >
+                    {{ bl }}
+                  </button>
+                }
+              </div>
+            </footer>
+          }
         }
       </div>
     </section>
@@ -89,6 +109,7 @@ export class DocumentViewer {
   private readonly history = signal<SourceRef[]>([]);
   protected readonly current = linkedSignal(() => this.source());
   private readonly doc = signal<DocumentView | null>(null);
+  protected readonly backlinks = signal<string[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly html = computed(() => {
@@ -131,17 +152,38 @@ export class DocumentViewer {
     this.current.set({ path: decodeURIComponent(href.slice(DOC_LINK_PREFIX.length)) });
   }
 
+  protected async openBacklink(title: string): Promise<void> {
+    try {
+      const target = await this.api.documentByTitle(title, this.current().path);
+      this.history.update((h) => [...h, this.current()]);
+      this.current.set({ path: target.path });
+    } catch {
+      // Ignore unresolvable backlink titles.
+    }
+  }
+
   private async load(ref: SourceRef): Promise<void> {
     const id = ++this.requestId;
     this.loading.set(true);
     this.error.set(null);
     this.doc.set(null);
+    this.backlinks.set([]);
     try {
       const doc = await this.api.documentByPath(ref.path);
       if (id !== this.requestId) {
         return;
       }
       this.doc.set(doc);
+      if (doc.title && typeof this.api.backlinks === 'function') {
+        void this.api
+          .backlinks(doc.title)
+          .then((links) => {
+            if (id === this.requestId) {
+              this.backlinks.set(links);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       if (id !== this.requestId) {
         return;

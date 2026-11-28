@@ -103,3 +103,12 @@ export interface DocumentView {
   markdown: string;
   links: ResolvedLink[] | null;
 }
+
+/** One FTS5 search hit returned by GET /api/search?q=. */
+export interface SearchResult {
+  document_id: string;
+  path: string;
+  title: string;
+  snippet: string;
+  rank: number;
+}
