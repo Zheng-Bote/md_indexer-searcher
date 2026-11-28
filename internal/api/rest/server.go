@@ -182,6 +182,57 @@ func (s *Server) Handler() http.Handler {
 		respondJSON(w, ans, nil)
 	})
 
+	r.Post("/api/ai/ask/stream", func(w http.ResponseWriter, r *http.Request) {
+		if s.assistant == nil {
+			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
+			return
+		}
+		var req struct {
+			Question string          `json:"question"`
+			Model    *model.ModelRef `json:"model,omitempty"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
+			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+		flusher, _ := w.(http.Flusher)
+		writeEvent := func(payload interface{}) {
+			b, err := json.Marshal(payload)
+			if err != nil {
+				return
+			}
+			w.Write([]byte("data: "))
+			w.Write(b)
+			w.Write([]byte("\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+
+		ans, err := s.assistant.AskModelStream(r.Context(), req.Question, nil, req.Model, func(token string) {
+			if token != "" {
+				writeEvent(map[string]interface{}{"type": "token", "token": token})
+			}
+		})
+		if err != nil {
+			var perr *provider.Error
+			kind := ""
+			if errors.As(err, &perr) {
+				kind = perr.Kind
+			}
+			ev := map[string]interface{}{"type": "error", "error": err.Error()}
+			if kind != "" {
+				ev["error_kind"] = kind
+			}
+			writeEvent(ev)
+			return
+		}
+		writeEvent(map[string]interface{}{"type": "done", "answer": ans})
+	})
+
 	r.Post("/api/ai/models/test", func(w http.ResponseWriter, r *http.Request) {
 		if s.assistant == nil {
 			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)

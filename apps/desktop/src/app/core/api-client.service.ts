@@ -45,12 +45,54 @@ export class ApiClient {
   }
 
   /** Asks a question; without `model` md-api answers with its default local model. */
-  ask(question: string, model?: ModelRef | null): Promise<Answer> {
+  ask(
+    question: string,
+    model?: ModelRef | null,
+    options?: { signal?: AbortSignal; onToken?: (token: string) => void },
+  ): Promise<Answer> {
+    if (options?.onToken) {
+      return this.askStream(question, model, options.onToken, options.signal);
+    }
     return this.request<Answer>('/api/ai/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(model ? { question, model } : { question }),
+      signal: options?.signal,
     });
+  }
+
+  private async askStream(
+    question: string,
+    model: ModelRef | null | undefined,
+    onToken: (token: string) => void,
+    signal?: AbortSignal,
+  ): Promise<Answer> {
+    const baseUrl = this.backend.apiBaseUrl();
+    if (!baseUrl) {
+      throw new Error('Backend ist nicht bereit.');
+    }
+    const response = await this.fetch(`${baseUrl}/api/ai/ask/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(model ? { question, model } : { question }),
+      signal,
+    });
+    if (!response.ok) {
+      let body: ApiEnvelope<Answer> | undefined;
+      try {
+        body = (await response.json()) as ApiEnvelope<Answer>;
+      } catch {
+        // non-JSON error body
+      }
+      throw new ApiError(
+        body?.error ?? `md-api antwortete mit HTTP ${response.status}.`,
+        body?.error_kind,
+      );
+    }
+    if (response.body) {
+      return readSseStream(response.body, onToken);
+    }
+    return parseSseBuffer(await response.text(), onToken);
   }
 
   /** Tests connectivity, API key validity and latency of the selected answer model without vault context. */
@@ -92,4 +134,87 @@ export class ApiClient {
     }
     return body.data;
   }
+}
+
+interface SseEvent {
+  type: 'token' | 'done' | 'error';
+  token?: string;
+  answer?: Answer;
+  error?: string;
+  error_kind?: ProviderErrorKind;
+}
+
+async function readSseStream(
+  stream: ReadableStream<Uint8Array>,
+  onToken: (token: string) => void,
+): Promise<Answer> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalAnswer: Answer | null = null;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const ans = handleSseFrame(frame, onToken);
+        if (ans) {
+          finalAnswer = ans;
+        }
+      }
+    }
+    if (buffer.trim()) {
+      const ans = handleSseFrame(buffer, onToken);
+      if (ans) {
+        finalAnswer = ans;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!finalAnswer) {
+    throw new ApiError('Stream ohne vollständige Antwort beendet.');
+  }
+  return finalAnswer;
+}
+
+function parseSseBuffer(buffer: string, onToken: (token: string) => void): Answer {
+  let finalAnswer: Answer | null = null;
+  for (const frame of buffer.split('\n\n')) {
+    if (frame.trim()) {
+      const ans = handleSseFrame(frame, onToken);
+      if (ans) {
+        finalAnswer = ans;
+      }
+    }
+  }
+  if (!finalAnswer) {
+    throw new ApiError('Stream ohne vollständige Antwort beendet.');
+  }
+  return finalAnswer;
+}
+
+function handleSseFrame(frame: string, onToken: (token: string) => void): Answer | null {
+  for (const line of frame.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) {
+      continue;
+    }
+    const ev = JSON.parse(trimmed.slice(5).trim()) as SseEvent;
+    if (ev.type === 'token' && ev.token) {
+      onToken(ev.token);
+    } else if (ev.type === 'error') {
+      throw new ApiError(ev.error ?? 'Anfrage fehlgeschlagen.', ev.error_kind);
+    } else if (ev.type === 'done' && ev.answer) {
+      return ev.answer;
+    }
+  }
+  return null;
 }

@@ -208,6 +208,14 @@ func TestRESTServer_AllEndpoints(t *testing.T) {
 	if wGood.Code != http.StatusOK {
 		t.Errorf("expected 200 for valid question, got %d: %s", wGood.Code, wGood.Body.String())
 	}
+
+	// Streaming payload (/api/ai/ask/stream)
+	reqStream := httptest.NewRequest("POST", "/api/ai/ask/stream", strings.NewReader(`{"question":"What is PaymentService?"}`))
+	wStream := httptest.NewRecorder()
+	handlerWithAI.ServeHTTP(wStream, reqStream)
+	if wStream.Code != http.StatusOK || !strings.Contains(wStream.Body.String(), `"type":"token"`) || !strings.Contains(wStream.Body.String(), `"type":"done"`) {
+		t.Errorf("expected SSE token and done events, got %d: %s", wStream.Code, wStream.Body.String())
+	}
 }
 
 func TestRESTServer_AIModels(t *testing.T) {
