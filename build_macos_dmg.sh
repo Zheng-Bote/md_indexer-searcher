@@ -116,9 +116,8 @@ elif [[ -f "${ROOT_DIR}/md-ai.example.yaml" ]]; then
   cp -f "${ROOT_DIR}/md-ai.example.yaml" "${STAGE_DIR}/md-ai.yaml"
 fi
 
-if [[ -f "${ROOT_DIR}/data/llm.env" ]]; then
-  cp -f "${ROOT_DIR}/data/llm.env" "${STAGE_DIR}/example.env"
-elif [[ -f "${ROOT_DIR}/example.env" ]]; then
+# Only ship the key-free template; never the local data/llm.env (contains real API keys).
+if [[ -f "${ROOT_DIR}/example.env" ]]; then
   cp -f "${ROOT_DIR}/example.env" "${STAGE_DIR}/example.env"
 fi
 
