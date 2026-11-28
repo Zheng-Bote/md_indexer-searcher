@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Component, computed, inject, signal } from '@angular/core';
+import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { toast } from '@spartan-ng/brain/sonner';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ApiClient } from '../core/api-client.service';
-import { ModelTestResult } from '../core/api.types';
+import { ModelRef, ModelTestResult } from '../core/api.types';
 import { describeError } from './ask-panel';
 import {
   answerModelGroups,
@@ -15,6 +16,8 @@ import {
   modelKey,
   modelLabel,
   parseModelKey,
+  recommendModels,
+  sameModel,
 } from './model-options';
 import { WorkspaceService } from './workspace.service';
 
@@ -23,7 +26,7 @@ const NO_EMBEDDING = '';
 
 @Component({
   selector: 'app-model-selector',
-  imports: [HlmButtonImports, HlmSelectImports],
+  imports: [HlmBadgeImports, HlmButtonImports, HlmSelectImports],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-1.5">
@@ -50,6 +53,41 @@ const NO_EMBEDDING = '';
         }
         @if (workspace.answerNotice(); as notice) {
           <p class="text-destructive text-xs" role="status">{{ notice }}</p>
+        }
+        @if (recommendation(); as rec) {
+          @if (rec.localAnswer || rec.cloudAnswer) {
+            <div class="flex flex-col gap-1 pt-0.5" data-testid="answer-recommendation">
+              <span class="text-muted-foreground text-xs">
+                Empfohlen für dein System{{ rec.memoryGb > 0 ? ' (' + rec.memoryGb + ' GB RAM)' : '' }}:
+              </span>
+              <div class="flex flex-wrap gap-1.5">
+                @if (rec.localAnswer; as local) {
+                  <button
+                    type="button"
+                    hlmBadge
+                    [variant]="isAnswerSelected(local.ref) ? 'default' : 'outline'"
+                    class="cursor-pointer"
+                    [disabled]="disabled()"
+                    (click)="applyAnswerRecommendation(local.ref)"
+                  >
+                    Lokal: {{ local.label }}
+                  </button>
+                }
+                @if (rec.cloudAnswer; as cloud) {
+                  <button
+                    type="button"
+                    hlmBadge
+                    [variant]="isAnswerSelected(cloud.ref) ? 'default' : 'outline'"
+                    class="cursor-pointer"
+                    [disabled]="disabled()"
+                    (click)="applyAnswerRecommendation(cloud.ref)"
+                  >
+                    Cloud: {{ cloud.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
         }
         <div class="flex items-center gap-2 pt-1">
           <button
@@ -93,6 +131,21 @@ const NO_EMBEDDING = '';
             </hlm-select-group>
           </hlm-select-content>
         </hlm-select>
+        @if (recommendation()?.embedding; as emb) {
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="embedding-recommendation">
+            <span class="text-muted-foreground text-xs">Empfohlen:</span>
+            <button
+              type="button"
+              hlmBadge
+              [variant]="isEmbeddingSelected(emb.name) ? 'default' : 'outline'"
+              class="cursor-pointer"
+              [disabled]="disabled()"
+              (click)="onEmbeddingModel(emb.name)"
+            >
+              {{ emb.label }}
+            </button>
+          </div>
+        }
         <p class="text-muted-foreground text-xs">
           Ein neues Embedding-Modell berechnet fehlende Embeddings beim nächsten Indexlauf.
         </p>
@@ -151,6 +204,9 @@ export class ModelSelector {
 
   protected readonly answerGroups = computed(() => answerModelGroups(this.workspace.models()));
   protected readonly embeddingOptions = computed(() => embeddingModels(this.workspace.models()));
+  protected readonly recommendation = computed(() =>
+    recommendModels(this.workspace.models(), this.workspace.systemInfo()),
+  );
   protected readonly answerKey = computed(() => {
     const ref = this.workspace.settings().answerModel;
     return ref ? modelKey(ref) : null;
@@ -174,6 +230,25 @@ export class ModelSelector {
       this.testError.set(null);
       this.apply(this.workspace.selectAnswerModel(parseModelKey(value)));
     }
+  }
+
+  protected applyAnswerRecommendation(ref: ModelRef): void {
+    this.onAnswerModel(modelKey(ref));
+  }
+
+  protected isAnswerSelected(ref: ModelRef): boolean {
+    const current = this.workspace.settings().answerModel;
+    if (!current || current.provider !== ref.provider) {
+      return false;
+    }
+    return current.provider === 'ollama'
+      ? sameModel(current.name, ref.name)
+      : current.name === ref.name;
+  }
+
+  protected isEmbeddingSelected(name: string): boolean {
+    const current = this.workspace.settings().embeddingModel;
+    return Boolean(current && sameModel(current, name));
   }
 
   protected async testAnswerModel(): Promise<void> {

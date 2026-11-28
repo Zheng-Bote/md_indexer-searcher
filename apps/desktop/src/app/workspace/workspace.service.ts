@@ -46,6 +46,7 @@ export class WorkspaceService {
   readonly cloudConsent = this._cloudConsent.asReadonly();
   readonly status = this.backend.status;
   readonly version = this.backend.version;
+  readonly systemInfo = this.backend.systemInfo;
   readonly ready = computed(() => this.status().state === 'ready');
   readonly unindexed = computed(() => this.status().state === 'unindexed');
   readonly canListModels = computed(() => this.backend.apiBaseUrl() !== null);

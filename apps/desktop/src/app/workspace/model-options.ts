@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ModelInfo, ModelRef, ModelsResponse, PROVIDER_NAMES } from '../core/api.types';
+import { SystemInfo } from '../core/backend.service';
 import { AppSettings } from '../core/settings.service';
 
 export interface ModelOption {
@@ -158,4 +159,138 @@ export function checkSelection(settings: AppSettings, response: ModelsResponse):
     result.embeddingNotice = `${embedding} ist nicht installiert – „ollama pull ${embedding}“ ausführen oder ein anderes Modell wählen.`;
   }
   return result;
+}
+
+/** Hardware-aware recommendation for local/cloud answer models and embedding models. */
+export interface ModelRecommendation {
+  memoryGb: number;
+  localAnswer: { ref: ModelRef; label: string } | null;
+  cloudAnswer: { ref: ModelRef; label: string } | null;
+  embedding: { name: string; label: string } | null;
+}
+
+/** Maximum comfortable parameter count for a local LLM given total host RAM in GiB. */
+function maxParametersForRam(memoryGb: number): number {
+  if (memoryGb <= 0) {
+    return 16e9;
+  }
+  if (memoryGb < 12) {
+    return 9e9;
+  }
+  if (memoryGb < 24) {
+    return 16e9;
+  }
+  if (memoryGb < 48) {
+    return 35e9;
+  }
+  return 75e9;
+}
+
+/** Family affinity score for bilingual (DE/EN) Markdown and RAG question answering. */
+function markdownFamilyScore(nameOrFamily: string): number {
+  const s = nameOrFamily.toLowerCase();
+  if (s.includes('qwen3')) return 50;
+  if (s.includes('qwen2.5') || s.includes('qwen')) return 40;
+  if (s.includes('gemma3') || s.includes('gemma')) return 35;
+  if (s.includes('llama3') || s.includes('llama')) return 30;
+  if (s.includes('mistral') || s.includes('deepseek')) return 25;
+  return 10;
+}
+
+function cloudPreferenceScore(m: ModelInfo): number {
+  const s = `${m.provider ?? ''} ${m.name}`.toLowerCase();
+  if (s.includes('claude') && (s.includes('sonnet') || s.includes('opus'))) return 60;
+  if (s.includes('claude')) return 50;
+  if (s.includes('gemini') && s.includes('pro')) return 48;
+  if (s.includes('gemini')) return 45;
+  if (s.includes('qwen3') || s.includes('deepseek')) return 40;
+  return 20;
+}
+
+/**
+ * Recommends the best-fitting available local answer model, configured cloud answer model, and
+ * local embedding model for Markdown/text Q&A based on the host's RAM and discovered models.
+ */
+export function recommendModels(
+  models: ModelInfo[],
+  systemInfo: SystemInfo | null,
+): ModelRecommendation | null {
+  if (models.length === 0) {
+    return null;
+  }
+  const memoryGb = systemInfo?.totalMemoryGb ?? 0;
+  const maxParams = maxParametersForRam(memoryGb);
+
+  const localGen = models.filter((m) => m.kind !== 'embedding' && m.locality !== 'cloud');
+  let localAnswer: { ref: ModelRef; label: string } | null = null;
+  if (localGen.length > 0) {
+    const fitting = localGen.filter((m) => {
+      const p = parameterCount(m.parameter_size);
+      return p <= 0 || p <= maxParams;
+    });
+    const pool = fitting.length > 0 ? fitting : localGen;
+    const bestLocal = [...pool].sort((a, b) => {
+      const scoreA = markdownFamilyScore(`${a.family ?? ''} ${a.name}`);
+      const scoreB = markdownFamilyScore(`${b.family ?? ''} ${b.name}`);
+      const paramA = parameterCount(a.parameter_size);
+      const paramB = parameterCount(b.parameter_size);
+      // When both fit in RAM, prefer larger models within the budget, then family affinity.
+      if (fitting.length > 0 && paramA > 0 && paramB > 0 && Math.abs(paramA - paramB) >= 2e9) {
+        return paramB - paramA;
+      }
+      if (scoreB !== scoreA) {
+        return scoreB - scoreA;
+      }
+      return paramB - paramA;
+    })[0];
+    localAnswer = {
+      ref: { provider: providerOf(bestLocal), name: bestLocal.name },
+      label: bestLocal.parameter_size
+        ? `${bestLocal.name} (${bestLocal.parameter_size})`
+        : bestLocal.name,
+    };
+  }
+
+  const cloudGen = models.filter((m) => m.kind !== 'embedding' && m.locality === 'cloud');
+  let cloudAnswer: { ref: ModelRef; label: string } | null = null;
+  if (cloudGen.length > 0) {
+    const bestCloud = [...cloudGen].sort(
+      (a, b) => cloudPreferenceScore(b) - cloudPreferenceScore(a),
+    )[0];
+    const provider = providerOf(bestCloud);
+    const pLabel =
+      bestCloud.provider_name && provider !== 'ollama'
+        ? bestCloud.provider_name
+        : providerLabel(provider, bestCloud.name);
+    cloudAnswer = {
+      ref: { provider, name: bestCloud.name },
+      label: `${pLabel} · ${bestCloud.name}`,
+    };
+  }
+
+  const embeds = embeddingModels(models);
+  let embedding: { name: string; label: string } | null = null;
+  if (embeds.length > 0) {
+    const lowRam = memoryGb > 0 && memoryGb < 8;
+    const rankEmbed = (m: ModelInfo): number => {
+      const n = m.name.toLowerCase();
+      if (lowRam) {
+        if (n.includes('nomic-embed-text')) return 40;
+        if (n.includes('all-minilm')) return 35;
+        if (n.includes('bge-m3')) return 30;
+        return 10;
+      }
+      if (n.includes('bge-m3')) return 50;
+      if (n.includes('mxbai-embed-large') || n.includes('snowflake-arctic-embed')) return 40;
+      if (n.includes('nomic-embed-text')) return 35;
+      return 10;
+    };
+    const bestEmbed = [...embeds].sort((a, b) => rankEmbed(b) - rankEmbed(a))[0];
+    embedding = { name: bestEmbed.name, label: bestEmbed.name };
+  }
+
+  if (!localAnswer && !cloudAnswer && !embedding) {
+    return null;
+  }
+  return { memoryGb, localAnswer, cloudAnswer, embedding };
 }

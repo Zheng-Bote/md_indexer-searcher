@@ -48,6 +48,8 @@ describe('ModelSelector', () => {
               logTail: [],
             }),
             ready: signal(true),
+            canListModels: signal(true),
+            systemInfo: signal({ totalMemoryGb: 32, cpuCores: 8, arch: 'aarch64', os: 'macos' }),
             refreshing: signal(false),
             answerNotice: signal(null),
             embeddingNotice: signal(null),

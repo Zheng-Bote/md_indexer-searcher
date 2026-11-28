@@ -31,6 +31,14 @@ export interface VersionStatus {
   releaseUrl: string | null;
 }
 
+/** Host hardware configuration used to recommend suitable local or cloud models. */
+export interface SystemInfo {
+  totalMemoryGb: number;
+  cpuCores: number;
+  arch: string;
+  os: string;
+}
+
 const IDLE: BackendStatus = { state: 'idle', vault: null, apiBaseUrl: null, message: null, logTail: [] };
 
 /** Bridge to the Rust sidecar manager running md-indexer and md-api. */
@@ -38,9 +46,11 @@ const IDLE: BackendStatus = { state: 'idle', vault: null, apiBaseUrl: null, mess
 export class BackendService {
   private readonly _status = signal<BackendStatus>(IDLE);
   private readonly _version = signal<VersionStatus | null>(null);
+  private readonly _systemInfo = signal<SystemInfo | null>(null);
 
   readonly status = this._status.asReadonly();
   readonly version = this._version.asReadonly();
+  readonly systemInfo = this._systemInfo.asReadonly();
   /** Base URL of md-api, set whenever md-api is running (ready, unindexed or idle discovery mode). */
   readonly apiBaseUrl = computed(() => {
     const status = this._status();
@@ -51,6 +61,7 @@ export class BackendService {
 
   async init(): Promise<void> {
     void this.checkVersion();
+    void this.loadSystemInfo();
     await listen<BackendStatus>('backend-status', (event) => this._status.set(event.payload));
     this._status.set(await invoke<BackendStatus>('backend_status'));
   }
@@ -75,6 +86,14 @@ export class BackendService {
       this._version.set(await invoke<VersionStatus>('version_status'));
     } catch {
       // Version check is non-critical; ignore errors on startup.
+    }
+  }
+
+  private async loadSystemInfo(): Promise<void> {
+    try {
+      this._systemInfo.set(await invoke<SystemInfo>('system_info'));
+    } catch {
+      // Hardware info is optional; ignore errors on startup.
     }
   }
 }

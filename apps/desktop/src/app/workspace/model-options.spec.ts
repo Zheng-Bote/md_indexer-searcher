@@ -12,6 +12,7 @@ import {
   parameterCount,
   parseModelKey,
   providerLabel,
+  recommendModels,
   sameModel,
 } from './model-options';
 
@@ -232,5 +233,42 @@ describe('model options', () => {
     expect(sameModel('qwen3:14b', 'qwen3:32b')).toBe(false);
     expect(sameModel('hf.co/org/model', 'hf.co/org/model:latest')).toBe(true);
     expect(sameModel('deepseek/deepseek-r1:free', 'deepseek/deepseek-r1:free')).toBe(true);
+  });
+
+  describe('recommendModels', () => {
+    it('recommends a 12B–14B local model on 16 GB RAM and a 32B model on 32 GB RAM', () => {
+      const rec16 = recommendModels(models, {
+        totalMemoryGb: 16,
+        cpuCores: 8,
+        arch: 'aarch64',
+        os: 'macos',
+      });
+      expect(rec16?.memoryGb).toBe(16);
+      expect(rec16?.localAnswer?.ref).toEqual({ provider: 'ollama', name: 'gemma3:12b' });
+      expect(rec16?.cloudAnswer?.ref).toEqual({ provider: 'claude', name: 'claude-opus-5-5' });
+      expect(rec16?.embedding?.name).toBe('bge-m3:latest');
+
+      const rec32 = recommendModels(models, {
+        totalMemoryGb: 32,
+        cpuCores: 10,
+        arch: 'aarch64',
+        os: 'macos',
+      });
+      expect(rec32?.localAnswer?.ref).toEqual({ provider: 'ollama', name: 'qwen3:32b' });
+    });
+
+    it('prefers lightweight nomic-embed-text on systems with less than 8 GB RAM', () => {
+      const embedPair: ModelInfo[] = [
+        { name: 'bge-m3:latest', size: 1, provider: 'ollama', locality: 'local', kind: 'embedding' },
+        { name: 'nomic-embed-text:latest', size: 1, provider: 'ollama', locality: 'local', kind: 'embedding' },
+      ];
+      const recLow = recommendModels(embedPair, {
+        totalMemoryGb: 6,
+        cpuCores: 4,
+        arch: 'x86_64',
+        os: 'linux',
+      });
+      expect(recLow?.embedding?.name).toBe('nomic-embed-text:latest');
+    });
   });
 });
