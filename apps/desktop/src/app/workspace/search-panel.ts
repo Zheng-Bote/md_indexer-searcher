@@ -117,7 +117,7 @@ export class SearchPanel {
 
   protected openDocument(hit: SearchResult): void {
     this.opener = this.document.activeElement as HTMLElement | null;
-    this.openedSource.set({ path: hit.path });
+    this.openedSource.set({ path: hit.path, title: hit.title });
   }
 
   protected closeDocument(): void {
