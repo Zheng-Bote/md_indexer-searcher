@@ -1,6 +1,9 @@
 bin/
 data/
+dist/
 
+.DS_Store
+docs/.DS_Store
 .codewhale/
 
 .env

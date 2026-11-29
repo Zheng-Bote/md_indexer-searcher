@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>System Diagrams · md-indexer-searcher</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', Georgia, serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      max-width: 960px;
+      width: 100%;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 3vw + 1rem, 2.8rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.75rem;
+    }
+
+    .subtitle {
+      font-size: 1.05rem;
+      color: var(--color-muted);
+      line-height: 1.5;
+      margin-bottom: 2.5rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid rgba(45, 49, 66, 0.14);
+      border-radius: 8px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--color-accent);
+    }
+
+    .card-type {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--color-accent);
+      margin-bottom: 0.4rem;
+    }
+
+    .card-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 0.6rem;
+      color: var(--color-ink);
+    }
+
+    .card-desc {
+      font-size: 0.88rem;
+      color: var(--color-muted);
+      line-height: 1.45;
+      margin-bottom: 1.25rem;
+      flex-grow: 1;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(45, 49, 66, 0.08);
+      padding-top: 0.75rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--color-muted);
+    }
+
+    .card-action {
+      color: var(--color-accent);
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <p class="eyebrow">Documentation Hub · Diagram Design</p>
+    <h1>md-indexer-searcher Diagrams</h1>
+    <p class="subtitle">Interactive, standalone SVG architectural and procedural diagrams generated using the <code>diagram-design</code> skill, based on the design system and methodology from <a href="https://diagramdesign.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--color-accent); text-decoration: none;">diagramdesign.dev</a> by <strong>Cathryn Lavery</strong>.</p>
+
+    <div class="grid">
+      <!-- Card 1 -->
+      <a class="card" href="architecture.html">
+        <div>
+          <p class="card-type">Visual Type · Architecture</p>
+          <h2 class="card-title">System Architecture</h2>
+          <p class="card-desc">End-to-end component topology covering Desktop GUI (Tauri/Angular), CLI engine, debounced file watcher, AST parser, SQLite persistence, and AI hybrid retriever.</p>
+        </div>
+        <div class="card-footer">
+          <span>architecture.html</span>
+          <span class="card-action">Open Diagram &rarr;</span>
+        </div>
+      </a>
+
+      <!-- Card 2 -->
+      <a class="card" href="indexing-pipeline.html">
+        <div>
+          <p class="card-type">Visual Type · Data Flow &amp; Flowchart</p>
+          <h2 class="card-title">Two-Stage Ingestion Pipeline</h2>
+          <p class="card-desc">Procedural decision flow showing fsnotify debouncing, Stage 1 os.Stat mod-time filtering, Stage 2 SHA-256 comparison, AST sub-chunking, and scoped embeddings.</p>
+        </div>
+        <div class="card-footer">
+          <span>indexing-pipeline.html</span>
+          <span class="card-action">Open Diagram &rarr;</span>
+        </div>
+      </a>
+
+      <!-- Card 3 -->
+      <a class="card" href="search-rag-sequence.html">
+        <div>
+          <p class="card-type">Visual Type · Sequence</p>
+          <h2 class="card-title">Hybrid Search &amp; RAG Sequence</h2>
+          <p class="card-desc">Protocol exchange over time with lifelines: multi-turn query enrichment, parallel FTS5 and vector query, Reciprocal Rank Fusion (RRF), and citation hallucination guard.</p>
+        </div>
+        <div class="card-footer">
+          <span>search-rag-sequence.html</span>
+          <span class="card-action">Open Diagram &rarr;</span>
+        </div>
+      </a>
+
+      <!-- Card 4 -->
+      <a class="card" href="db-schema.html">
+        <div>
+          <p class="card-type">Visual Type · Database Schema</p>
+          <h2 class="card-title">SQLite Physical Schema</h2>
+          <p class="card-desc">Column-level relational schema of documents, sections, embeddings, chat sessions, and messages with foreign keys, constraint chips, and cascading deletes.</p>
+        </div>
+        <div class="card-footer">
+          <span>db-schema.html</span>
+          <span class="card-action">Open Diagram &rarr;</span>
+        </div>
+      </a>
+    </div>
+
+    <footer style="margin-top: 3.5rem; padding-top: 1.5rem; border-top: 1px solid rgba(45, 49, 66, 0.12); text-align: center; font-size: 0.85rem; color: var(--color-muted);">
+      Design system &amp; diagram specifications based on <a href="https://diagramdesign.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--color-accent); text-decoration: none;">diagramdesign.dev</a> by <strong>Cathryn Lavery</strong>.
+    </footer>
+  </div>
+</body>
+</html>
