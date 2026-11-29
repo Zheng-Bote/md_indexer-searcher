@@ -70,7 +70,7 @@ func (s *IndexerService) IndexAll(ctx context.Context) error {
 	total := len(mdFiles)
 	for i, path := range mdFiles {
 		seenPaths[path] = true
-		if err := s.indexFile(ctx, path); err != nil {
+		if _, err := s.indexFile(ctx, path); err != nil {
 			return err
 		}
 		done := i + 1
@@ -117,15 +117,18 @@ func ShouldSkipPath(path string) bool {
 	return false
 }
 
-// IndexFile indexes a single file and then embeds its changed sections.
+// IndexFile indexes a single file and then embeds its changed sections if the file changed.
 func (s *IndexerService) IndexFile(ctx context.Context, path string) error {
 	if ShouldSkipPath(path) {
 		return nil
 	}
-	if err := s.indexFile(ctx, path); err != nil {
+	changed, err := s.indexFile(ctx, path)
+	if err != nil {
 		return err
 	}
-	s.embedPending(ctx)
+	if changed {
+		s.embedPending(ctx)
+	}
 	return nil
 }
 
@@ -158,34 +161,48 @@ func DocumentID(root, path string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func (s *IndexerService) indexFile(ctx context.Context, path string) error {
+func (s *IndexerService) indexFile(ctx context.Context, path string) (bool, error) {
 	existingDoc, err := s.repo.GetDocumentByPath(ctx, path)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	id, err := DocumentID(s.dir, path)
 	if err != nil {
-		return err
-	}
-	doc, err := s.parser.ParseFile(path, id)
-	if err != nil {
-		log.Error().Err(err).Str("path", path).Msg("Failed to parse file")
-		return err
+		return false, err
 	}
 
-	// Skip if unchanged unless force mode is enabled or the row predates raw Markdown storage or path-based IDs
-	if !s.force && existingDoc != nil && existingDoc.ID == doc.ID && existingDoc.Hash == doc.Hash && existingDoc.HasMarkdown {
-		log.Debug().Str("path", path).Msg("File unchanged, skipping")
-		return nil
+	// Stage 1 prefilter: compare file modification time from os.Stat before reading bytes or building AST.
+	stat, err := os.Stat(path)
+	if err != nil {
+		log.Error().Err(err).Str("path", path).Msg("Failed to stat file")
+		return false, err
 	}
+	if !s.force && existingDoc != nil && existingDoc.ID == id && existingDoc.HasMarkdown &&
+		!existingDoc.ModifiedAt.IsZero() && existingDoc.ModifiedAt.Equal(stat.ModTime()) {
+		log.Debug().Str("path", path).Msg("File mtime unchanged, skipping without reading")
+		return false, nil
+	}
+
+	// Stage 2 prefilter: read bytes and compare SHA-256 content hash before parsing Goldmark AST.
+	content, hashStr, modTime, err := parser.ReadAndHashFile(path)
+	if err != nil {
+		log.Error().Err(err).Str("path", path).Msg("Failed to read file")
+		return false, err
+	}
+	if !s.force && existingDoc != nil && existingDoc.ID == id && existingDoc.Hash == hashStr && existingDoc.HasMarkdown {
+		log.Debug().Str("path", path).Msg("File content hash unchanged, skipping AST parse")
+		return false, nil
+	}
+
+	doc := s.parser.ParseContent(path, id, content, hashStr, modTime)
 
 	// Rows from before path-based IDs carry a content-hash ID; move their embeddings to the new ID
 	// so EmbedPending finds them unchanged instead of re-embedding the sections.
 	if existingDoc != nil && existingDoc.ID != doc.ID {
 		if _, err := s.repo.RekeyEmbeddings(ctx, existingDoc.ID, doc.ID); err != nil {
 			log.Error().Err(err).Str("path", path).Msg("Failed to re-key section embeddings")
-			return nil
+			return false, nil
 		}
 	}
 
@@ -193,8 +210,9 @@ func (s *IndexerService) indexFile(ctx context.Context, path string) error {
 	// A failed upsert is rolled back and logged; the other files are still indexed.
 	if err := s.repo.UpsertDocument(ctx, doc); err != nil {
 		log.Error().Err(err).Str("path", path).Msg("Failed to index file")
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 
 func (s *IndexerService) RemoveFile(ctx context.Context, path string) error {

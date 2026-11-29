@@ -213,3 +213,85 @@ func TestIndexerService_StoresMarkdownAndMigratesLegacyRows(t *testing.T) {
 		t.Errorf("Expected section embedding to survive the backfill, got %d (err=%v)", embCount, err)
 	}
 }
+
+type countEmbedder struct {
+	calls int
+}
+
+func (c *countEmbedder) Model() string { return "bge-m3" }
+
+func (c *countEmbedder) Embed(_ context.Context, texts []string) ([][]float32, error) {
+	c.calls++
+	out := make([][]float32, len(texts))
+	for i := range texts {
+		out[i] = []float32{1, 0}
+	}
+	return out, nil
+}
+
+func TestIndexerService_TwoStageChangeDetectionAndScopedEmbedPending(t *testing.T) {
+	tempDir := t.TempDir()
+	fileA := filepath.Join(tempDir, "NoteA.md")
+	initialContent := []byte("# Note A\n\nInitial content.")
+	if err := os.WriteFile(fileA, initialContent, 0644); err != nil {
+		t.Fatalf("Failed to write NoteA: %v", err)
+	}
+
+	repo, err := repository.NewSQLiteRepository(":memory:")
+	if err != nil {
+		t.Fatalf("Failed to initialize repo: %v", err)
+	}
+	defer repo.Close()
+
+	emb := &countEmbedder{}
+	embSvc := NewEmbeddingService(repo, emb)
+	svc := NewIndexerService(repo, tempDir).WithEmbeddings(embSvc)
+	ctx := context.Background()
+
+	// 1. First IndexFile indexes and embeds the section.
+	if err := svc.IndexFile(ctx, fileA); err != nil {
+		t.Fatalf("Initial IndexFile failed: %v", err)
+	}
+	if emb.calls != 1 {
+		t.Fatalf("Expected 1 embed call on initial index, got %d", emb.calls)
+	}
+
+	// 2. Stage 1 (stat prefilter): unchanged mtime must skip both reading and embedPending.
+	if err := svc.IndexFile(ctx, fileA); err != nil {
+		t.Fatalf("Second IndexFile failed: %v", err)
+	}
+	if emb.calls != 1 {
+		t.Errorf("Expected embedder not to be called when mtime is unchanged, got %d calls", emb.calls)
+	}
+
+	// 3. Stage 2 (content hash prefilter): bump mtime without changing bytes (simulating format-on-save/touch).
+	future := os.FileInfo(nil)
+	_ = future
+	stat, err := os.Stat(fileA)
+	if err != nil {
+		t.Fatalf("Stat failed: %v", err)
+	}
+	bumpedTime := stat.ModTime().Add(10 * 1e9) // +10s
+	if err := os.Chtimes(fileA, bumpedTime, bumpedTime); err != nil {
+		t.Fatalf("Chtimes failed: %v", err)
+	}
+	if err := svc.IndexFile(ctx, fileA); err != nil {
+		t.Fatalf("IndexFile after Chtimes failed: %v", err)
+	}
+	if emb.calls != 1 {
+		t.Errorf("Expected embedder not to be called when content hash is unchanged, got %d calls", emb.calls)
+	}
+
+	// 4. Real content edit updates the index and triggers embedPending.
+	if err := os.WriteFile(fileA, []byte("# Note A\n\nUpdated content."), 0644); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+	bumpedTime2 := bumpedTime.Add(10 * 1e9)
+	_ = os.Chtimes(fileA, bumpedTime2, bumpedTime2)
+	if err := svc.IndexFile(ctx, fileA); err != nil {
+		t.Fatalf("IndexFile after content edit failed: %v", err)
+	}
+	if emb.calls != 2 {
+		t.Errorf("Expected embedder to be called after real content edit, got %d calls", emb.calls)
+	}
+}

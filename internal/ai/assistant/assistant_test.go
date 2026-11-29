@@ -236,3 +236,47 @@ func TestAssistant_AskModelRoutesWithBudgets(t *testing.T) {
 		t.Errorf("expected unknown model error, got %v", err)
 	}
 }
+
+func TestAssistant_FiltersHallucinatedCitationsAndEnrichesMultiTurn(t *testing.T) {
+	db := setupAssistantTestDB(t)
+	cfg := config.DefaultConfig()
+	clf := classifier.NewRuleClassifier()
+	ret := NewRetriever(db, cfg)
+	cb := contextbuilder.NewContextBuilder(2000)
+
+	// 1. Hallucinated citation [Doc: docs/hallucinated.md#Fake] must be discarded while keeping real sources.
+	mockLLM := provider.NewMockProvider(
+		"SQLite is used [Doc: docs/adr/001-sqlite.md#Decision] and also [Doc: docs/hallucinated.md#Fake].",
+	)
+	asst := NewAssistant(cfg, clf, ret, cb, mockLLM)
+	ctx := context.Background()
+
+	ans, err := asst.Ask(ctx, "What ADR was decided for SQLite?", nil)
+	if err != nil {
+		t.Fatalf("Ask failed: %v", err)
+	}
+	for _, src := range ans.Sources {
+		if src.Path == "docs/hallucinated.md" {
+			t.Errorf("expected hallucinated citation docs/hallucinated.md to be filtered out, got %+v", ans.Sources)
+		}
+	}
+	if len(ans.Sources) != 1 || ans.Sources[0].Path != "docs/adr/001-sqlite.md" {
+		t.Errorf("expected only valid source docs/adr/001-sqlite.md, got %+v", ans.Sources)
+	}
+
+	// 2. Multi-turn follow-up: turn 1 mentions "SQLite", turn 2 asks a pronoun follow-up "Why was it chosen?".
+	sess := conversation.NewSession()
+	if _, err := asst.Ask(ctx, "What ADR was decided for SQLite?", sess); err != nil {
+		t.Fatalf("turn 1 failed: %v", err)
+	}
+	ansFollowUp, err := asst.Ask(ctx, "Why was it chosen?", sess)
+	if err != nil {
+		t.Fatalf("turn 2 failed: %v", err)
+	}
+	if ansFollowUp.Question != "Why was it chosen?" {
+		t.Errorf("expected Answer.Question to keep original follow-up question, got %q", ansFollowUp.Question)
+	}
+	if len(ansFollowUp.Sources) == 0 || ansFollowUp.Sources[0].Path != "docs/adr/001-sqlite.md" {
+		t.Errorf("expected follow-up turn to retrieve SQLite ADR via session enrichment, got sources %+v", ansFollowUp.Sources)
+	}
+}

@@ -241,22 +241,65 @@ type EmbeddableSection struct {
 }
 
 // EmbeddableSections returns all non-empty sections of indexed documents.
+// When a section is nested under higher-level headings (e.g. H1 -> H2 -> H3) and the parent
+// heading differs from the document Title, Heading carries the breadcrumb path ("Parent > Child").
 func (r *SQLiteRepository) EmbeddableSections(ctx context.Context) ([]EmbeddableSection, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT s.id, d.title, s.heading, s.content
+		SELECT s.id, s.document_id, d.title, s.heading, s.level, s.content
 		FROM sections s
 		JOIN documents d ON d.id = s.document_id
-		WHERE s.content != ''`)
+		ORDER BY s.rowid`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	var out []EmbeddableSection
+	var curDocID string
+	var stack [7]string
+
 	for rows.Next() {
+		var docID string
+		var level int
 		var sec EmbeddableSection
-		if err := rows.Scan(&sec.ID, &sec.Title, &sec.Heading, &sec.Content); err != nil {
+		if err := rows.Scan(&sec.ID, &docID, &sec.Title, &sec.Heading, &level, &sec.Content); err != nil {
 			return nil, err
+		}
+		if docID != curDocID {
+			curDocID = docID
+			stack = [7]string{}
+		}
+		if level < 1 {
+			level = 1
+		}
+		if level > 6 {
+			level = 6
+		}
+		stack[level] = sec.Heading
+		for l := level + 1; l <= 6; l++ {
+			stack[l] = ""
+		}
+
+		if sec.Content == "" {
+			continue
+		}
+
+		var parts []string
+		for l := 1; l <= level; l++ {
+			h := strings.TrimSpace(stack[l])
+			if h == "" {
+				continue
+			}
+			// Omit a root heading that merely repeats the document title, because Title is already prepended.
+			if l < level && strings.EqualFold(h, strings.TrimSpace(sec.Title)) {
+				continue
+			}
+			if len(parts) == 0 || parts[len(parts)-1] != h {
+				parts = append(parts, h)
+			}
+		}
+		if len(parts) > 0 {
+			sec.Heading = strings.Join(parts, " > ")
 		}
 		out = append(out, sec)
 	}
@@ -350,14 +393,18 @@ func (r *SQLiteRepository) RemoveDocument(ctx context.Context, path string) erro
 }
 
 func (r *SQLiteRepository) GetDocumentByPath(ctx context.Context, path string) (*entities.Document, error) {
-	row := r.db.QueryRowContext(ctx, "SELECT id, path, hash, markdown IS NOT NULL FROM documents WHERE path = ?", path)
+	row := r.db.QueryRowContext(ctx, "SELECT id, path, hash, modified_at, markdown IS NOT NULL FROM documents WHERE path = ?", path)
 	doc := &entities.Document{}
-	err := row.Scan(&doc.ID, &doc.Path, &doc.Hash, &doc.HasMarkdown)
+	var modTime sql.NullTime
+	err := row.Scan(&doc.ID, &doc.Path, &doc.Hash, &modTime, &doc.HasMarkdown)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
 		return nil, err
+	}
+	if modTime.Valid {
+		doc.ModifiedAt = modTime.Time
 	}
 	return doc, nil
 }

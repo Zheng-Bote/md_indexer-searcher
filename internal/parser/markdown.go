@@ -17,8 +17,17 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark-meta"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
 	gmparser "github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+)
+
+const (
+	// maxSectionRunes bounds a single section before it is split into overlapping sub-sections
+	// so every sub-section fits within EmbeddingService's 2000-rune context budget without truncation.
+	maxSectionRunes     = 1800
+	sectionOverlapRunes = 200
 )
 
 var (
@@ -34,7 +43,7 @@ type Parser struct {
 func NewParser() *Parser {
 	return &Parser{
 		md: goldmark.New(
-			goldmark.WithExtensions(meta.Meta),
+			goldmark.WithExtensions(meta.Meta, extension.Table),
 		),
 	}
 }
@@ -42,18 +51,30 @@ func NewParser() *Parser {
 // ParseFile parses the Markdown file at path into a document with the given ID.
 // The caller derives the ID (see service.DocumentID); Hash is the SHA-256 of the content.
 func (p *Parser) ParseFile(path, id string) (*entities.Document, error) {
-	content, err := os.ReadFile(path)
+	content, hashStr, modTime, err := ReadAndHashFile(path)
 	if err != nil {
 		return nil, err
 	}
+	return p.ParseContent(path, id, content, hashStr, modTime), nil
+}
 
+// ReadAndHashFile reads a file's raw bytes, computes its SHA-256 hex digest, and returns its modification time.
+func ReadAndHashFile(path string) ([]byte, string, time.Time, error) {
 	stat, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return nil, "", time.Time{}, err
 	}
-
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", time.Time{}, err
+	}
 	hashBytes := sha256.Sum256(content)
 	hashStr := hex.EncodeToString(hashBytes[:])
+	return content, hashStr, stat.ModTime(), nil
+}
+
+// ParseContent parses already-read Markdown bytes and pre-computed SHA-256 hash into a Document.
+func (p *Parser) ParseContent(path, id string, content []byte, hashStr string, modTime time.Time) *entities.Document {
 	title := filepath.Base(path)
 	title = strings.TrimSuffix(title, filepath.Ext(title))
 
@@ -63,14 +84,14 @@ func (p *Parser) ParseFile(path, id string) (*entities.Document, error) {
 		Title:            title,
 		Hash:             hashStr,
 		Markdown:         string(content),
-		ModifiedAt:       stat.ModTime(),
+		ModifiedAt:       modTime,
 		IndexedAt:        time.Now(),
 		Metadata:         make(map[string]interface{}),
 		EntityProperties: make(map[string]string),
 	}
 
 	p.extractAST(doc, content)
-	return doc, nil
+	return doc
 }
 
 func (p *Parser) extractAST(doc *entities.Document, content []byte) {
@@ -212,14 +233,101 @@ func (p *Parser) extractAST(doc *entities.Document, content []byte) {
 			doc.Sections[idx].Content += "- " + tbText + "\n"
 		}
 
+		if n.Kind() == east.KindTableHeader || n.Kind() == east.KindTableRow {
+			if entering {
+				var cells []string
+				for cell := n.FirstChild(); cell != nil; cell = cell.NextSibling() {
+					cellText := strings.TrimSpace(string(cell.Text(content)))
+					p.extractLinksAndTags(doc, cellText)
+					cells = append(cells, cellText)
+				}
+				if len(cells) > 0 {
+					idx := ensureSection()
+					doc.Sections[idx].Content += "| " + strings.Join(cells, " | ") + " |\n"
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		}
+
 		return ast.WalkContinue, nil
 	})
 
+	var expanded []entities.Section
 	for i := range doc.Sections {
-		doc.Sections[i].Content = strings.TrimSpace(doc.Sections[i].Content)
-		doc.Content += doc.Sections[i].Heading + "\n" + doc.Sections[i].Content + "\n\n"
+		sec := doc.Sections[i]
+		sec.Content = strings.TrimSpace(sec.Content)
+		doc.Content += sec.Heading + "\n" + sec.Content + "\n\n"
+
+		chunks := splitLongSection(sec.Content, maxSectionRunes, sectionOverlapRunes)
+		if len(chunks) <= 1 {
+			expanded = append(expanded, sec)
+			continue
+		}
+		for cIdx, chunkText := range chunks {
+			sub := sec
+			sub.Content = chunkText
+			if cIdx > 0 {
+				sub.ID = sectionID(sec.Heading)
+			}
+			expanded = append(expanded, sub)
+		}
 	}
+	doc.Sections = expanded
 	doc.Content = strings.TrimSpace(doc.Content)
+}
+
+// splitLongSection splits text exceeding maxRunes into overlapping chunks while breaking at
+// natural paragraph ("\n\n"), line ("\n"), or sentence (". ") boundaries when possible.
+func splitLongSection(text string, maxRunes, overlapRunes int) []string {
+	runes := []rune(text)
+	if len(runes) <= maxRunes || maxRunes <= 0 {
+		return []string{text}
+	}
+	if overlapRunes < 0 || overlapRunes >= maxRunes {
+		overlapRunes = maxRunes / 10
+	}
+
+	var chunks []string
+	start := 0
+	for start < len(runes) {
+		end := start + maxRunes
+		if end >= len(runes) {
+			chunk := strings.TrimSpace(string(runes[start:]))
+			if chunk != "" {
+				chunks = append(chunks, chunk)
+			}
+			break
+		}
+
+		window := string(runes[start:end])
+		minBreakRunes := maxRunes / 2
+		breakRunes := -1
+
+		for _, sep := range []string{"\n\n", "\n", ". ", " "} {
+			if idx := strings.LastIndex(window, sep); idx >= 0 {
+				candidateRunes := len([]rune(window[:idx+len(sep)]))
+				if candidateRunes >= minBreakRunes {
+					breakRunes = candidateRunes
+					break
+				}
+			}
+		}
+		if breakRunes > 0 {
+			end = start + breakRunes
+		}
+
+		chunk := strings.TrimSpace(string(runes[start:end]))
+		if chunk != "" {
+			chunks = append(chunks, chunk)
+		}
+
+		nextStart := end - overlapRunes
+		if nextStart <= start {
+			nextStart = end
+		}
+		start = nextStart
+	}
+	return chunks
 }
 
 func (p *Parser) extractLinksAndTags(doc *entities.Document, rawText string) {

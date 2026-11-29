@@ -318,3 +318,65 @@ func TestParseFile_IDsAndRepeatedHeadings(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFile_GFMTablesAndLongSectionSubChunking(t *testing.T) {
+	// Build a section > 1800 runes so it splits into overlapping sub-sections while keeping Section.Heading unchanged.
+	para1 := "ParagraphOne " + strings.Repeat("alpha beta gamma delta ", 45) + "."
+	para2 := "ParagraphTwo " + strings.Repeat("epsilon zeta eta theta ", 45) + "."
+	content := "# Architecture\n\n## Storage Matrix\n\n| Component | Backend | Tag |\n|---|---|---|\n| [[TokenSigner]] | SQLite | #crypto |\n\n## Deep Dive\n\n" + para1 + "\n\n" + para2 + "\n"
+
+	path := filepath.Join(t.TempDir(), "Matrix.md")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	doc, err := NewParser().ParseFile(path, "doc-m")
+	if err != nil {
+		t.Fatalf("ParseFile failed: %v", err)
+	}
+
+	// 1. Table content, wikilink, and tag must be extracted into Storage Matrix section.
+	var tableSec *struct{ heading, content string }
+	var deepChunks []string
+	var deepIDs []string
+	for _, s := range doc.Sections {
+		if s.Heading == "Storage Matrix" {
+			tableSec = &struct{ heading, content string }{s.Heading, s.Content}
+		}
+		if s.Heading == "Deep Dive" {
+			deepChunks = append(deepChunks, s.Content)
+			deepIDs = append(deepIDs, s.ID)
+		}
+	}
+	if tableSec == nil || !strings.Contains(tableSec.content, "| [[TokenSigner]] | SQLite | #crypto |") {
+		t.Fatalf("expected GFM table rows in Storage Matrix section, got %+v", tableSec)
+	}
+	hasSignerLink := false
+	for _, l := range doc.Links {
+		if l.TargetDocID == "TokenSigner" {
+			hasSignerLink = true
+		}
+	}
+	if !hasSignerLink {
+		t.Errorf("expected wikilink from GFM table cell, got %+v", doc.Links)
+	}
+	if len(doc.Tags) != 1 || doc.Tags[0] != "crypto" {
+		t.Errorf("expected #crypto tag from GFM table cell, got %+v", doc.Tags)
+	}
+
+	// 2. Oversized Deep Dive section (> 1800 runes) must split into >= 2 sub-sections with identical Heading and numbered IDs.
+	if len(deepChunks) < 2 {
+		t.Fatalf("expected oversized section to split into >= 2 sub-chunks, got %d", len(deepChunks))
+	}
+	if deepIDs[0] != "doc-m-Deep Dive" || deepIDs[1] != "doc-m-Deep Dive#2" {
+		t.Errorf("expected sub-chunk IDs [doc-m-Deep Dive, doc-m-Deep Dive#2], got %+v", deepIDs)
+	}
+	for i, ch := range deepChunks {
+		if len([]rune(ch)) > maxSectionRunes {
+			t.Errorf("sub-chunk %d exceeds maxSectionRunes (%d > %d)", i, len([]rune(ch)), maxSectionRunes)
+		}
+	}
+	if !strings.Contains(deepChunks[0], "ParagraphOne") || !strings.Contains(deepChunks[len(deepChunks)-1], "ParagraphTwo") {
+		t.Errorf("expected all paragraphs to be preserved across sub-chunks")
+	}
+}

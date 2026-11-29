@@ -200,11 +200,20 @@ func (a *Assistant) ask(
 		return nil, err
 	}
 
-	// 1. Classify intent
+	// 1. Classify intent (for follow-up turns in a session, enrich retrieval query with prior user question)
+	retrievalQuery := question
+	if session != nil {
+		if prev := strings.TrimSpace(session.LastUserQuery()); prev != "" {
+			retrievalQuery = prev + " " + question
+		}
+	}
 	intent := a.classifier.Classify(question)
+	if intent == model.IntentSearch && retrievalQuery != question {
+		intent = a.classifier.Classify(retrievalQuery)
+	}
 
 	// 2. Retrieve knowledge
-	retrievalRes, err := a.retriever.Retrieve(ctx, question, intent)
+	retrievalRes, err := a.retriever.Retrieve(ctx, retrievalQuery, intent)
 	if err != nil {
 		return nil, fmt.Errorf("retrieval failed: %w", err)
 	}
@@ -325,25 +334,46 @@ func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.A
 
 // collectSources merges explicit [Doc: ...] citations from the LLM answer with the document
 // context blocks that were deterministically provided in the prompt budget.
+// Citations referencing paths not present in the retrieved snippets or context blocks are discarded.
 func collectSources(response string, blocks []model.ContextBlock, snippets []model.DocumentSnippet) []model.SourceCitation {
-	cites := citations.ExtractCitations(response)
-	seen := make(map[string]bool, len(cites))
+	validPaths := make(map[string]bool, len(blocks)+len(snippets))
+	for _, s := range snippets {
+		if s.DocumentPath != "" {
+			validPaths[s.DocumentPath] = true
+		}
+	}
+	for _, b := range blocks {
+		if b.Source != "" && b.Source != "knowledge-graph" && b.Source != "architecture-model" {
+			validPaths[b.Source] = true
+		}
+	}
 
-	for i, c := range cites {
-		seen[c.Path+"#"+c.Section] = true
-		seen[c.Path] = true
+	rawCites := citations.ExtractCitations(response)
+	var cites []model.SourceCitation
+	seen := make(map[string]bool, len(rawCites))
+
+	for _, c := range rawCites {
+		if !validPaths[c.Path] {
+			continue
+		}
 		for _, s := range snippets {
 			if s.DocumentPath == c.Path && (c.Section == "" || s.SectionTitle == c.Section) {
 				snip := contextbuilder.RedactSecrets(s.Content)
 				if len(snip) > 200 {
 					snip = snip[:200] + "..."
 				}
-				cites[i].Snippet = strings.TrimSpace(snip)
-				if cites[i].Section == "" {
-					cites[i].Section = s.SectionTitle
+				c.Snippet = strings.TrimSpace(snip)
+				if c.Section == "" {
+					c.Section = s.SectionTitle
 				}
 				break
 			}
+		}
+		key := c.Path + "#" + c.Section
+		if !seen[key] {
+			seen[key] = true
+			seen[c.Path] = true
+			cites = append(cites, c)
 		}
 	}
 

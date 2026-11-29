@@ -91,4 +91,25 @@ func TestEmbeddingService_EmbedPending(t *testing.T) {
 	if count() != 0 {
 		t.Errorf("expected orphan embeddings to be deleted, got %d", count())
 	}
+
+	// 5. Nested heading hierarchy builds breadcrumb ("Architecture > Security") when parent heading differs from document title.
+	nestedDoc := &entities.Document{
+		ID:    "doc-2",
+		Path:  "/vault/b.md",
+		Title: "System Design",
+		Sections: []entities.Section{
+			{ID: "s-h1", Heading: "Architecture", Level: 1, Content: ""},
+			{ID: "s-h2", Heading: "Security", Level: 2, Content: "Zero trust"},
+		},
+	}
+	if err := repo.UpsertDocument(ctx, nestedDoc); err != nil {
+		t.Fatalf("upsert nestedDoc failed: %v", err)
+	}
+	emb.texts = nil
+	if n, err := svc.EmbedPending(ctx); err != nil || n != 1 {
+		t.Fatalf("expected 1 embedded nested section, got n=%d err=%v", n, err)
+	}
+	if len(emb.texts) != 1 || emb.texts[0] != "System Design\nArchitecture > Security\nZero trust" {
+		t.Errorf("expected hierarchical heading breadcrumb in embedding text, got %q", emb.texts)
+	}
 }

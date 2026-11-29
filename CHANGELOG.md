@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.7.0] - 2026-11-29
+
+### Added
+- **Two-stage file change detection & scoped embedding trigger (`internal/service`, `internal/repository`, `internal/parser`):** `IndexerService` now prefilters files by `os.Stat` modification time (`modified_at`) before reading from disk (Stage 1) and checks the SHA-256 content hash before running Goldmark AST extraction (Stage 2). Single-file indexing (`IndexFile`) skips `EmbedPending` when a file is unchanged.
+- **File watcher debouncing & dynamic subdirectory registration (`internal/watcher`):** `Watcher` coalesces rapid filesystem event bursts per file path within a configurable debounce window (`150 ms` default) before invoking the indexer, and dynamically registers newly created subdirectories at runtime with `fsnotify`.
+- **GFM table extraction, overlapping section sub-chunking & hierarchical heading breadcrumbs (`internal/parser`, `internal/repository`):** Enabled `goldmark` GFM table parsing (`extension.Table`) so table rows, wikilinks, and hashtags are captured in `Section.Content`. Oversized sections exceeding `1800` runes are automatically split at paragraph/sentence boundaries with `200`-rune overlap while preserving `Section.Heading` compatibility (`<docID>-<heading>#2`, `#3`, …). `EmbeddableSections` reconstructs hierarchical heading breadcrumbs (`H1 > H2 > H3`) for section embeddings without schema changes.
+- **Automated hybrid retrieval evaluation suite (`internal/ai/hybrid/eval_test.go`):** Added deterministic `Precision@K`, `Recall@K`, `MRR@K`, and `NDCG@K` quality benchmarks across all query classes (`fact`, `entity`, `impact`, `architecture`, `exploration`).
+
+### Fixed
+- **Citation hallucination filtering & multi-turn retrieval context (`internal/ai/assistant`, `internal/ai/conversation`):** `collectSources` now validates `[Doc: <path>#<section>]` citations emitted by the LLM against the retrieved snippets and budgeted context blocks, discarding hallucinated file paths. In multi-turn chat sessions (`Session.LastUserQuery`), follow-up questions enrich the retrieval query with the previous user question while keeping the original question for prompt formatting and `Answer.Question`.
+
 ## [v0.6.0] - 2026-11-28
 
 ### Added

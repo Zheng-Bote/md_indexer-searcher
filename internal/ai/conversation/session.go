@@ -68,3 +68,15 @@ func (s *Session) Clear() {
 	defer s.mu.Unlock()
 	s.messages = make([]Message, 0)
 }
+
+// LastUserQuery returns the most recent user message in the session, or empty string if none exists.
+func (s *Session) LastUserQuery() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := len(s.messages) - 1; i >= 0; i-- {
+		if s.messages[i].Role == "user" && strings.TrimSpace(s.messages[i].Content) != "" {
+			return s.messages[i].Content
+		}
+	}
+	return ""
+}

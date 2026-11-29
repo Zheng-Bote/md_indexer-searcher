@@ -43,7 +43,7 @@ TARGET_TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
 step "Architektur / Target: ${TARGET_TRIPLE}"
 
 APP_VERSION="$(sed -n 's/.*"version": *"\{0,1\}\([^",]*\)"\{0,1\}.*/\1/p' "${TAURI_DIR}/tauri.conf.json" | head -n1)"
-APP_VERSION="${APP_VERSION:-0.5.0}"
+APP_VERSION="${APP_VERSION:-0.7.0}"
 step "Version: ${APP_VERSION}"
 
 # 2. Build Go Binaries
