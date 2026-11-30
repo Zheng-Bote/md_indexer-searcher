@@ -1,0 +1,188 @@
+  <svg viewBox="0 0 1000 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="md-indexer-arch-title md-indexer-arch-desc">
+        <title id="md-indexer-arch-title">Markdown Indexer and Search Engine Architecture</title>
+        <desc id="md-indexer-arch-desc">Modular architecture showing desktop and CLI clients, debounced ingestion watcher, SQLite persistence, and hybrid vector FTS5 retrieval engine.</desc>
+        <defs>
+          <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.08)"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.6"/>
+
+        <!-- ZONE 1: Clients & Sources -->
+        <rect x="32" y="72" width="224" height="440" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8"/>
+        <rect x="44" y="76" width="96" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="92" y="86" fill="rgba(45,49,66,0.50)" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT &amp; SOURCE</text>
+
+        <!-- ZONE 2: Core Ingestion & Storage -->
+        <rect x="288" y="72" width="376" height="440" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8"/>
+        <rect x="300" y="76" width="136" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="368" y="86" fill="rgba(45,49,66,0.50)" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CORE ENGINE &amp; STORAGE</text>
+
+        <!-- ZONE 3: AI Retrieval & Assistant -->
+        <rect x="696" y="72" width="272" height="440" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8"/>
+        <rect x="708" y="76" width="124" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="770" y="86" fill="rgba(45,49,66,0.50)" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">AI SEARCH &amp; ASSISTANT</text>
+
+        <!-- CONNECTORS (Drawn before nodes) -->
+        <!-- Vault -> Watcher (FS event via vertical corridor at x=250) -->
+        <path d="M 196,448 H 242 Q 250,448 250,440 V 160 Q 250,152 258,152 H 304" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Watcher -> Parser (Ingest tasks) -->
+        <line x1="436" y1="144" x2="488" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Parser -> SQLite (Chunks & Metadata via corridor at y=220) -->
+        <path d="M 540,176 V 212 Q 540,220 532,220 H 386 Q 378,220 378,228 V 276" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- SQLite -> FTS5/Vector (Index Sync) -->
+        <line x1="452" y1="308" x2="504" y2="308" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Clients -> Assistant (Query / API) -->
+        <path d="M 196,136 H 220 Q 228,136 228,128 V 104 Q 228,96 236,96 H 788 Q 796,96 796,104 V 144" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Assistant -> Hybrid Retriever (Focal flow) -->
+        <line x1="796" y1="208" x2="796" y2="260" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Hybrid Retriever -> Storage (Parallel BM25 & Vector query) -->
+        <line x1="720" y1="292" x2="648" y2="292" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+
+        <!-- Assistant -> Ollama LLM (External inference) -->
+        <line x1="796" y1="332" x2="796" y2="384" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- ARROW LABELS (With opaque mask rects) -->
+        <rect x="220" y="296" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="250" y="305" fill="#4f5d75" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FS EVENTS</text>
+
+        <rect x="442" y="138" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="462" y="147" fill="#4f5d75" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AST PARSE</text>
+
+        <rect x="424" y="214" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="448" y="223" fill="#4f5d75" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">UPSERT</text>
+
+        <rect x="460" y="302" width="36" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="478" y="311" fill="#4f5d75" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SYNC</text>
+
+        <rect x="472" y="90" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="506" y="99" fill="#2e5aa8" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SEARCH / CHAT</text>
+
+        <rect x="802" y="228" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="830" y="237" fill="#bf4520" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RRF RANK</text>
+
+        <rect x="656" y="286" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="684" y="295" fill="#bf4520" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BM25+VEC</text>
+
+        <rect x="802" y="352" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="828" y="361" fill="#2e5aa8" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LOCAL LLM</text>
+
+        <!-- NODES: Zone 1 -->
+        <!-- Node 1: Desktop App -->
+        <rect x="48" y="112" width="148" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="112" width="148" height="64" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="56" y="120" width="34" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="73" y="129" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+        <text x="122" y="146" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Desktop GUI</text>
+        <text x="122" y="162" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Tauri · Angular 19</text>
+
+        <!-- Node 2: CLI -->
+        <rect x="48" y="228" width="148" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="228" width="148" height="64" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="56" y="236" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="70" y="245" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+        <text x="122" y="262" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Terminal CLI</text>
+        <text x="122" y="278" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">cmd/md-ai runner</text>
+
+        <!-- Node 3: Vault -->
+        <rect x="48" y="416" width="148" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="416" width="148" height="64" rx="6" fill="rgba(45,49,66,0.04)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="56" y="424" width="34" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="73" y="433" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">VAULT</text>
+        <text x="122" y="450" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Markdown Docs</text>
+        <text x="122" y="466" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Local directory · Read-only</text>
+
+        <!-- NODES: Zone 2 -->
+        <!-- Node 4: Watcher -->
+        <rect x="304" y="112" width="132" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="112" width="132" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="312" y="120" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="330" y="129" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WATCH</text>
+        <text x="370" y="146" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">File Watcher</text>
+        <text x="370" y="162" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">500ms Debounced fsnotify</text>
+
+        <!-- Node 5: Parser -->
+        <rect x="488" y="112" width="156" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="488" y="112" width="156" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="496" y="120" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="514" y="129" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PARSE</text>
+        <text x="566" y="146" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AST &amp; Sub-Chunker</text>
+        <text x="566" y="162" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">GFM Tables · >1800 runes</text>
+
+        <!-- Node 6: SQLite -->
+        <rect x="304" y="276" width="148" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="276" width="148" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="312" y="284" width="34" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="329" y="293" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="378" y="310" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">SQLite Repository</text>
+        <text x="378" y="326" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">modernc pure Go · WAL</text>
+
+        <!-- Node 7: FTS5 & Vector Store -->
+        <rect x="504" y="276" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="504" y="276" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="512" y="284" width="34" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="529" y="293" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INDEX</text>
+        <text x="576" y="310" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">FTS5 &amp; Vector DB</text>
+        <text x="576" y="326" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Full-text &amp; Scoped Blobs</text>
+
+        <!-- NODES: Zone 3 -->
+        <!-- Node 8: Assistant & Verifier -->
+        <rect x="716" y="144" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="716" y="144" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="724" y="152" width="46" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="747" y="161" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ASSIST</text>
+        <text x="796" y="178" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">AI Assistant Session</text>
+        <text x="796" y="194" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Enrichment · Citation Guard</text>
+
+        <!-- Node 9: Hybrid Retriever (Focal Accent) -->
+        <rect x="720" y="260" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="720" y="260" width="152" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="728" y="268" width="34" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="745" y="277" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FOCAL</text>
+        <text x="796" y="294" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Hybrid Retriever</text>
+        <text x="796" y="310" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">BM25 + Cosine (RRF k=60)</text>
+
+        <!-- Node 10: Ollama LLM -->
+        <rect x="720" y="384" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="720" y="384" width="152" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="728" y="392" width="36" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="746" y="401" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OLLAMA</text>
+        <text x="796" y="418" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Local LLM Host</text>
+        <text x="796" y="434" fill="#4f5d75" font-size="8.5" font-family="'Geist Mono', monospace" text-anchor="middle">Embeddings &amp; Generation</text>
+
+        <!-- LEGEND STRIP -->
+        <line x1="32" y1="544" x2="968" y2="544" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="32" y="562" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="32" y="576" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="52" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Focal (Retriever)</text>
+
+        <rect x="160" y="576" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="180" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Core engine / parser</text>
+
+        <rect x="312" y="576" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="332" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">SQLite persistence</text>
+
+        <rect x="456" y="576" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <text x="476" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">External / client / host</text>
+
+        <line x1="620" y1="581" x2="648" y2="581" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="656" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">API / HTTP call</text>
+
+        <line x1="752" y1="581" x2="780" y2="581" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="788" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Retrieval flow</text>
+
+        <line x1="880" y1="581" x2="908" y2="581" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="916" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Data pipeline</text>
+      </svg>

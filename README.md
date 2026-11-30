@@ -19,20 +19,21 @@
 <summary>Table of Contents</summary>
 
 - [Overview](#overview)
+- [Architecture](#architecture)
 - [Architectural Principles](#architectural-principles)
-- [Data Model & ER Diagram (SQLite & FTS5)](#data-model-er-diagram-sqlite-fts5)
+- [Data Model \& ER Diagram (SQLite \& FTS5)](#data-model--er-diagram-sqlite--fts5)
 - [Component Diagram](#component-diagram)
-- [Setup & Build](#setup-build)
-  - [1. Ollama Setup (Local LLM & Embeddings)](#1-ollama-setup-local-llm-embeddings)
-  - [2. Build Tools & Binaries](#2-build-tools-binaries)
+- [Setup \& Build](#setup--build)
+  - [1. Ollama Setup (Local LLM \& Embeddings)](#1-ollama-setup-local-llm--embeddings)
+  - [2. Build Tools \& Binaries](#2-build-tools--binaries)
   - [Docker (Multi-Stage Build)](#docker-multi-stage-build)
-- [Usage & Examples](#usage-examples)
+- [Usage \& Examples](#usage--examples)
   - [Database Location](#database-location)
-  - [1. md-indexer (File Watcher & Indexer)](#1-md-indexer-file-watcher-indexer)
+  - [1. md-indexer (File Watcher \& Indexer)](#1-md-indexer-file-watcher--indexer)
   - [2. md-search (CLI Explorer)](#2-md-search-cli-explorer)
   - [3. md-api (REST API)](#3-md-api-rest-api)
   - [4. Desktop App (`apps/desktop`)](#4-desktop-app-appsdesktop)
-- [Example Use Case & Walkthrough](#example-use-case-walkthrough)
+- [Example Use Case \& Walkthrough](#example-use-case--walkthrough)
   - [1. Build All Binaries](#1-build-all-binaries)
   - [2. Index the Sample Vault](#2-index-the-sample-vault)
   - [3. Query via CLI Explorer (`md-search`)](#3-query-via-cli-explorer-md-search)
@@ -40,7 +41,7 @@
   - [5. Grounded AI Assistant (`md-ai`)](#5-grounded-ai-assistant-md-ai)
     - [Cloud LLM Providers](#cloud-llm-providers)
     - [Single-Shot Query (`ask`)](#single-shot-query-ask)
-    - [JSON Output, Dry-Run Retrieval (`--retrieve-only`), Streaming (`--stream`) & Gap Audit (`gaps`)](#json-output-dry-run-retrieval-retrieve-only-streaming-stream-gap-audit-gaps)
+    - [JSON Output, Dry-Run Retrieval (`--retrieve-only`), Streaming (`--stream`) \& Gap Audit (`gaps`)](#json-output-dry-run-retrieval---retrieve-only-streaming---stream--gap-audit-gaps)
     - [Interactive Terminal Session (`chat`)](#interactive-terminal-session-chat)
   - [6. Automated Verification](#6-automated-verification)
 
@@ -60,6 +61,10 @@ The system consists of the following components:
 4. **md-ai**: A grounded AI assistant (Hybrid GraphRAG) on top of the index, answering with a local Ollama model or, on explicit choice, a cloud model (Ollama Cloud, OpenRouter, NVIDIA NIM, Claude, Gemini).
 5. **Desktop App** (`apps/desktop`): A Tauri + Angular + Spartan-ng client to select a vault and models and ask questions, running `md-indexer` and `md-api` as local sidecars.
 
+## Architecture
+
+![Architecture](docs/diagrams/architecture.svg)
+
 ## Architectural Principles
 
 The system is based on the principles of **Clean Architecture**:
@@ -69,119 +74,6 @@ The system is based on the principles of **Clean Architecture**:
 - **Clients via API only**: Client apps under `apps/` talk to the system exclusively through `md-api`; they never open the database or the vault files directly.
 - **Concurrent Access**: File databases run in SQLite WAL mode with a busy timeout, so `md-indexer` (writer) and `md-api` / `md-search` (readers) can share one database.
 - **Graph Engine via Recursive CTEs**: Graph traversals (dependency trees, impact analysis, shortest paths) are executed in SQLite using recursive Common Table Expressions (`WITH RECURSIVE`), avoiding N+1 query loops while remaining CGO-free.
-
-## Data Model & ER Diagram (SQLite & FTS5)
-
-```mermaid
-erDiagram
-    documents ||--o{ sections : "contains"
-    sections ||--o| section_embeddings : "embedded as"
-    documents ||--o{ links : "source"
-    documents ||--o{ document_tags : "has"
-    tags ||--o{ document_tags : "has"
-    documents ||--o{ metadata : "has"
-
-    entity_types ||--o{ entities : "types"
-    entities ||--o{ entity_properties : "has"
-    entities ||--o{ entity_relations : "source"
-    entities ||--o{ entity_relations : "target"
-
-    documents {
-        string id PK
-        string path
-        string title
-        string hash
-        datetime modified_at
-        datetime indexed_at
-        string markdown
-    }
-    sections {
-        string id PK
-        string document_id FK
-        string heading
-        int level
-        text content
-    }
-    section_embeddings {
-        string section_id PK
-        blob embedding
-        int dimensions
-        string model
-        string content_hash
-        datetime created_at
-    }
-    links {
-        string source_document_id FK
-        string target_document_id FK
-    }
-    tags {
-        string id PK
-        string name
-    }
-    document_tags {
-        string document_id FK
-        string tag_id FK
-    }
-    metadata {
-        string document_id FK
-        string key
-        string value
-    }
-    entity_types {
-        string id PK
-        string name
-    }
-    entities {
-        string id PK
-        string type_id FK
-        string name
-    }
-    entity_properties {
-        string entity_id FK
-        string property_key
-        string property_value
-    }
-    entity_relations {
-        string source_entity_id FK
-        string target_entity_id FK
-        string relation_type
-    }
-```
-
-`documents.id` is the SHA-256 of the note's path relative to the vault root, so every file is its own document even when several notes have identical content; `documents.hash` is the SHA-256 of the content and detects changes after an `os.Stat` modification-time prefilter (`documents.modified_at`). Section IDs are `<document id>-<heading>`; a repeated heading or an oversized section (>1,800 runes, split at paragraph/sentence boundaries with 200-rune overlap) gets `#2`, `#3`, … while keeping `heading` unchanged. Renaming or moving a note removes the old document and indexes the new one; the file watcher debounces rapid save bursts and dynamically watches newly created subdirectories.
-
-## Component Diagram
-
-```mermaid
-graph TD
-    FS[File System\nMarkdown Files] --> Watcher
-    Watcher --> IndexerService[Indexer Service]
-    IndexerService --> Parser[Markdown Parser & Extractor]
-    IndexerService --> Embedder[Incremental Embedder\ninternal/embedding]
-    IndexerService --> Repo[SQLite Repository]
-    Embedder <--> OllamaEmbed[Local Ollama Embeddings\ne.g. bge-m3]
-    Embedder --> Repo
-    Repo --> DB[(knowledge.db\nSQLite + FTS5 + Embeddings)]
-
-    DB --> SearchEngine[Search / Graph Engine]
-    SearchEngine --> API[md-api\nREST Server]
-    SearchEngine --> CLI[md-search\nCLI Tool]
-
-    DB --> HybridRetriever[Hybrid GraphRAG Retriever\nPlanner + FTS + Entities + Vectors + Graph + RRF]
-    HybridRetriever --> ContextBuilder[Context Builder\nDedup + Secret Redaction + Budget]
-    ContextBuilder --> AIAssistant[md-ai\nGrounded AI / RAG]
-    Ollama[Local Ollama LLM\ne.g. qwen3:14b] <--> AIAssistant
-
-    API --> AIAssistant
-    Desktop[Desktop App\nTauri + Angular\napps/desktop] -->|HTTP 127.0.0.1| API
-    Desktop -.->|runs as sidecars| IndexerService
-    Client[Web / UI Client] --> API
-    User[Terminal User] --> CLI
-    User --> AIAssistant
-    User --> Desktop
-```
-
-_(See [`docs/Hybrid_GraphRAG_DE.md`](docs/Hybrid_GraphRAG_DE.md) and [`md-ai.example.yaml`](md-ai.example.yaml) for detailed Hybrid GraphRAG architecture, configuration, and query-class walkthroughs)._
 
 ## Setup & Build
 
@@ -195,11 +87,13 @@ For local semantic search, vector embeddings, and grounded question answering, `
    - **Windows**: Download installer from [ollama.com/download](https://ollama.com/download)
 
 2. **Start the Ollama daemon** (if not already running as a system service):
+
    ```bash
    ollama serve
    ```
 
 3. **Pull the default models**:
+
    ```bash
    # Generation model for grounded answers (RAG)
    ollama pull qwen3:14b
