@@ -205,10 +205,8 @@ func (r *Retriever) focus(ctx context.Context, fused []Candidate, terms []string
 			Strategy:     StrategyOutline,
 		})
 		// Further sections keep document order, and all of the first focus document precede the second.
-		for i, sec := range sections {
-			if seen[sec.ID] || strings.TrimSpace(sec.Content) == "" {
-				continue
-			}
+		for _, i := range focusSections(sections, seen) {
+			sec := sections[i]
 			extra = append(extra, model.DocumentSnippet{
 				DocumentPath: d.Path,
 				Title:        d.Title,

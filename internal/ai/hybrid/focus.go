@@ -20,6 +20,14 @@ const (
 
 	// minTitleTermRunes ignores short query terms when matching document titles.
 	minTitleTermRunes = 4
+	// maxFocusSections bounds the further sections of one focus document; larger documents (books)
+	// contribute only the sections around their fused hits.
+	maxFocusSections = 40
+	// focusWindow is the number of neighbouring sections taken on each side of a fused hit.
+	focusWindow = 2
+	// maxOutlineLines and maxOutlineBytes cap the outline of a focus document.
+	maxOutlineLines = 120
+	maxOutlineBytes = 3000
 	// Snippet strategies of focus documents, used by the context builder to order blocks.
 	StrategyOutline = "outline"
 	StrategyFocus   = "focus"
@@ -209,29 +217,105 @@ func textOnly(c Candidate) bool {
 	return (c.FTSScore > 0) != (c.VectorScore > 0)
 }
 
-// outline renders the headings of a document as an indented list.
+// outline renders the deduplicated headings of a document as an indented list. Long documents keep
+// their top heading levels first; the outline is capped at maxOutlineLines and maxOutlineBytes.
 func outline(title string, sections []FocusSection) string {
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Outline of %q (all section headings):", title)
 	var shown []FocusSection
+	seen := make(map[string]bool)
 	minLevel := 0
 	for _, s := range sections {
 		h := strings.TrimSpace(s.Heading)
-		if h == "" || strings.EqualFold(h, "overview") || strings.EqualFold(h, title) {
+		key := strings.ToLower(h)
+		if h == "" || key == "overview" || strings.EqualFold(h, title) || seen[key] {
 			continue
 		}
+		seen[key] = true
 		shown = append(shown, FocusSection{Heading: h, Level: s.Level})
 		if s.Level > 0 && (minLevel == 0 || s.Level < minLevel) {
 			minLevel = s.Level
 		}
 	}
-	for _, s := range shown {
-		h := s.Heading
+	// Drop the deepest levels until the outline fits, keeping at least the top level.
+	for maxLevel := maxHeadingLevel(shown); maxLevel > minLevel && !outlineFits(shown); maxLevel-- {
+		kept := shown[:0:0]
+		for _, s := range shown {
+			if s.Level < maxLevel {
+				kept = append(kept, s)
+			}
+		}
+		shown = kept
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Outline of %q (section headings):", title)
+	for i, s := range shown {
 		indent := ""
 		if s.Level > minLevel {
 			indent = strings.Repeat("  ", s.Level-minLevel)
 		}
-		fmt.Fprintf(&sb, "\n%s- %s", indent, h)
+		line := fmt.Sprintf("\n%s- %s", indent, s.Heading)
+		if i >= maxOutlineLines || sb.Len()+len(line) > maxOutlineBytes {
+			fmt.Fprintf(&sb, "\n- … (%d more headings)", len(shown)-i)
+			break
+		}
+		sb.WriteString(line)
 	}
 	return sb.String()
+}
+
+func maxHeadingLevel(sections []FocusSection) int {
+	m := 0
+	for _, s := range sections {
+		m = max(m, s.Level)
+	}
+	return m
+}
+
+// outlineFits estimates whether the headings fit into the outline caps.
+func outlineFits(sections []FocusSection) bool {
+	if len(sections) > maxOutlineLines {
+		return false
+	}
+	n := 0
+	for _, s := range sections {
+		n += len(s.Heading) + 2*s.Level + 3
+	}
+	return n <= maxOutlineBytes
+}
+
+// focusSections picks the further sections of a focus document: all of a small document, or for a
+// large one the sections around its fused hits (none without hits). Sections already fused are skipped.
+func focusSections(sections []FocusSection, fusedIDs map[string]bool) []int {
+	var idx []int
+	if len(sections) <= maxFocusSections {
+		for i := range sections {
+			idx = append(idx, i)
+		}
+	} else {
+		take := make(map[int]bool)
+		for i, sec := range sections {
+			if !fusedIDs[sec.ID] {
+				continue
+			}
+			for j := max(0, i-focusWindow); j <= min(len(sections)-1, i+focusWindow); j++ {
+				take[j] = true
+			}
+		}
+		for i := range sections {
+			if take[i] {
+				idx = append(idx, i)
+			}
+		}
+	}
+	var out []int
+	for _, i := range idx {
+		if fusedIDs[sections[i].ID] || strings.TrimSpace(sections[i].Content) == "" {
+			continue
+		}
+		out = append(out, i)
+		if len(out) >= maxFocusSections {
+			break
+		}
+	}
+	return out
 }

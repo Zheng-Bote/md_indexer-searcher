@@ -5,6 +5,7 @@ package hybrid
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -87,9 +88,57 @@ func TestOutline(t *testing.T) {
 		{Heading: "Example", Level: 3},
 		{Heading: "2. Grype", Level: 2},
 	})
-	want := "Outline of \"Scanners\" (all section headings):\n- 1. Trivy\n  - Example\n- 2. Grype"
+	want := "Outline of \"Scanners\" (section headings):\n- 1. Trivy\n  - Example\n- 2. Grype"
 	if got != want {
 		t.Errorf("outline =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestOutline_LargeDocument(t *testing.T) {
+	var sections []FocusSection
+	for ch := 1; ch <= 60; ch++ {
+		sections = append(sections, FocusSection{Heading: "Praise", Level: 1}) // repeated heading
+		sections = append(sections, FocusSection{Heading: fmt.Sprintf("Chapter %d", ch), Level: 1})
+		for sec := 1; sec <= 50; sec++ {
+			sections = append(sections, FocusSection{Heading: fmt.Sprintf("%d.%d Topic", ch, sec), Level: 2})
+		}
+	}
+	got := outline("Book", sections)
+	if len(got) > maxOutlineBytes+100 {
+		t.Errorf("outline too long: %d bytes", len(got))
+	}
+	if strings.Count(got, "Praise") != 1 || !strings.Contains(got, "- Chapter 60") || strings.Contains(got, "1.1 Topic") {
+		t.Errorf("expected deduplicated top-level chapters only, got:\n%s", got)
+	}
+
+	var many []FocusSection
+	for i := 0; i < 500; i++ {
+		many = append(many, FocusSection{Heading: fmt.Sprintf("Heading %d", i), Level: 1})
+	}
+	if got := outline("Flat", many); !strings.Contains(got, "more headings)") || len(got) > maxOutlineBytes+100 {
+		t.Errorf("expected truncated flat outline, got %d bytes", len(got))
+	}
+}
+
+func TestFocusSections(t *testing.T) {
+	mk := func(n int) []FocusSection {
+		var out []FocusSection
+		for i := 0; i < n; i++ {
+			out = append(out, FocusSection{ID: fmt.Sprintf("s%d", i), Content: "text"})
+		}
+		return out
+	}
+	small := mk(5)
+	small[3].Content = ""
+	if got := fmt.Sprint(focusSections(small, map[string]bool{"s1": true})); got != "[0 2 4]" {
+		t.Errorf("small document: got %s, want all non-empty, non-fused sections [0 2 4]", got)
+	}
+	large := mk(1000)
+	if got := fmt.Sprint(focusSections(large, map[string]bool{"s500": true, "s10": true})); got != "[8 9 11 12 498 499 501 502]" {
+		t.Errorf("large document: got %s, want windows around the hits", got)
+	}
+	if got := focusSections(large, nil); len(got) != 0 {
+		t.Errorf("large document without hits: got %v, want none", got)
 	}
 }
 
