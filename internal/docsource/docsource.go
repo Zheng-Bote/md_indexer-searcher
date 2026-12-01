@@ -41,6 +41,7 @@ func Resolve(docPath, raw string) *entities.DocumentSource {
 		return nil
 	}
 	src := &entities.DocumentSource{Raw: raw}
+	raw = unquote(raw)
 
 	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		src.URL = raw
@@ -64,4 +65,13 @@ func Resolve(docPath, raw string) *entities.DocumentSource {
 		src.Openable = IsOpenableExt(src.Path)
 	}
 	return src
+}
+
+// unquote strips one pair of surrounding quotes left inside the YAML value, e.g. when Obsidian's property
+// editor stores a typed "path" as '"path"'.
+func unquote(s string) string {
+	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
+		return strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return s
 }

@@ -14,7 +14,7 @@ Markdown documents converted from an original file (PDF, EPUB, MOBI, …) refere
 
 ## 2. Requirements (EARS Syntax)
 
-1. **Resolution (`internal/docsource`):** **WHERE** a document has a `source` frontmatter value, **THE SYSTEM SHALL** resolve it relative to the Markdown file's folder (absolute paths unchanged; targets outside the vault allowed) into `name`, `path`, `exists` (regular file) and `openable` (exists and file type on the allowlist). The file is only stat'ed, never read or served.
+1. **Resolution (`internal/docsource`):** **WHERE** a document has a `source` frontmatter value, **THE SYSTEM SHALL** resolve it relative to the Markdown file's folder (absolute paths unchanged; targets outside the vault allowed) into `name`, `path`, `exists` (regular file) and `openable` (exists and file type on the allowlist). One pair of quotes left inside the value (Obsidian stores a typed `"path"` as `'"path"'`) is stripped. The file is only stat'ed, never read or served.
 2. **URLs:** **WHERE** `source` is an `http(s)://` URL, **THE SYSTEM SHALL** return it as `url` with `exists` and `openable` set, without file system checks.
 3. **API:** **THE SYSTEM SHALL** include a `source` object (`raw`, `name`, `path`|`url`, `exists`, `openable`) in `GET /api/document`, in every hit of `GET /api/search`, and in every `SourceCitation` of `POST /api/ai/ask` / `/api/ai/ask/stream`, and omit it for documents without `source`.
 4. **Source lists:** **WHERE** a citation or search hit has a `source`, **THE SYSTEM SHALL** show `(<name>)` after the document name, or `(<name>, nicht gefunden)` when the file does not exist.

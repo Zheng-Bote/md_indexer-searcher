@@ -39,6 +39,8 @@ func TestResolve(t *testing.T) {
 		{"directory", "..", "vault", vault, "", false, false},
 		{"url", "https://example.org/books/ms.pdf", "ms.pdf", "", "https://example.org/books/ms.pdf", true, true},
 		{"url without path", "https://example.org", "example.org", "", "https://example.org", true, true},
+		{"quoted inside value (Obsidian)", `"../../All_about_Microservices.pdf"`, "All_about_Microservices.pdf", filepath.Join(root, "All_about_Microservices.pdf"), "", true, true},
+		{"single-quoted url", `'https://example.org/a.pdf'`, "a.pdf", "", "https://example.org/a.pdf", true, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
