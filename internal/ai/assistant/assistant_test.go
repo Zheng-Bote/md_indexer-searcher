@@ -167,6 +167,7 @@ func TestAssistant_RetrieveOnlyAndAskStream(t *testing.T) {
 		func(token string) {
 			streamed.WriteString(token)
 		},
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("AskStream failed: %v", err)

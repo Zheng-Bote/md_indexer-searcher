@@ -305,6 +305,9 @@ func runStreamingAsk(ctx context.Context, asst *assistant.Assistant, question st
 		func(token string) {
 			fmt.Print(token)
 		},
+		func() {
+			fmt.Print("\n\n[The text above was model reasoning and is not part of the answer.]\n\n")
+		},
 	)
 	if err != nil {
 		return nil, err

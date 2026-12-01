@@ -216,6 +216,9 @@ func (s *Server) Handler() http.Handler {
 			if token != "" {
 				writeEvent(map[string]interface{}{"type": "token", "token": token})
 			}
+		}, func() {
+			// The tokens sent so far were model reasoning; clients discard their preview.
+			writeEvent(map[string]interface{}{"type": "reset"})
 		})
 		if err != nil {
 			var perr *provider.Error
