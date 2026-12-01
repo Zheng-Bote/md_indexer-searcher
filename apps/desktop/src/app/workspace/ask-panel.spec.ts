@@ -28,6 +28,7 @@ describe('AskPanel', () => {
   let answerBlocked: ReturnType<typeof signal<boolean>>;
   let refreshModels: ReturnType<typeof vi.fn>;
   let budget: ReturnType<typeof signal<ContextBudget | null>>;
+  let mode: ReturnType<typeof signal<string>>;
   const models = signal<ModelInfo[]>([
     { name: 'qwen3:14b', size: 1, provider: 'ollama', locality: 'local', kind: 'generation' },
     {
@@ -46,6 +47,7 @@ describe('AskPanel', () => {
     consent = signal<ReadonlySet<string>>(new Set());
     answerBlocked = signal(false);
     budget = signal<ContextBudget | null>(null);
+    mode = signal('');
     refreshModels = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -53,6 +55,7 @@ describe('AskPanel', () => {
           provide: ApiClient,
           useValue: {
             ask,
+            listPrompts: vi.fn().mockResolvedValue({ prompts: null }),
             documentByPath: vi.fn(async (path: string) => ({
               id: 'o',
               path,
@@ -71,6 +74,7 @@ describe('AskPanel', () => {
             models,
             settings: () => ({ ...EMPTY_SETTINGS, answerModel: answerModel() }),
             contextBudget: budget,
+            selectedMode: mode,
             cloudConsent: consent,
             grantCloudConsent: (p: string) => consent.update((c) => new Set(c).add(p)),
           },
@@ -202,6 +206,17 @@ describe('AskPanel', () => {
     );
     expect(el.textContent).toContain('Lokal');
     expect(refreshModels).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the selected mode with the question', async () => {
+    answerModel.set({ provider: 'ollama', name: 'qwen3:14b' });
+    ask.mockResolvedValue(answer('lokal'));
+    mode.set('adr-review');
+
+    await submit('Frage');
+    await settle();
+
+    expect(ask.mock.calls[0][2].modeId).toBe('adr-review');
   });
 
   it('sends only an automatic context budget with the question', async () => {

@@ -11,6 +11,7 @@ import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
+import { PromptBar } from './prompt-bar';
 import { ContextBudget, providerLabel } from './model-options';
 import { WorkspaceService } from './workspace.service';
 
@@ -23,10 +24,12 @@ import { WorkspaceService } from './workspace.service';
     HlmTextareaImports,
     AnswerView,
     DocumentViewer,
+    PromptBar,
   ],
   template: `
     <form class="flex flex-col gap-2" (submit)="submit($event)">
       <label class="text-sm font-medium" for="question">Frage an den Vault</label>
+      <app-prompt-bar [disabled]="busy()" (templateApplied)="applyTemplate($event)" />
       <textarea
         hlmTextarea
         id="question"
@@ -193,6 +196,12 @@ export class AskPanel {
     this.opener = null;
   }
 
+  /** Puts a completed question template into the question field for review before sending. */
+  protected applyTemplate(text: string): void {
+    this.question.set(text);
+    this.document.getElementById('question')?.focus();
+  }
+
   protected onInput(event: Event): void {
     this.question.set((event.target as HTMLTextAreaElement).value);
   }
@@ -241,6 +250,7 @@ export class AskPanel {
           onToken: (token: string) => this.streamingText.update((prev) => prev + token),
           onReset: () => this.streamingText.set(''),
           maxContextTokens: automaticBudget(this.workspace.contextBudget()),
+          modeId: this.workspace.selectedMode() || undefined,
         },
       );
       if (controller.signal.aborted) {
