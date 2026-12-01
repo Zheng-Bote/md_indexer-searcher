@@ -105,9 +105,14 @@ func (g *SQLiteGraph) Expand(ctx context.Context, seedDocIDs []string, depth, li
 		seeds[id] = true
 	}
 
+	rels, err := g.relationEdges(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	frontier := seedDocIDs
 	for hop := 0; hop < depth && len(frontier) > 0; hop++ {
-		edges, err := g.neighbours(ctx, frontier)
+		edges, err := g.neighbours(ctx, frontier, rels)
 		if err != nil {
 			return nil, err
 		}
@@ -218,9 +223,14 @@ func idArgs(ids []string, times int) []interface{} {
 
 // neighbours returns all edges touching the given documents.
 // links.target_document_id and entity IDs hold names; they resolve to documents via the title.
-func (g *SQLiteGraph) neighbours(ctx context.Context, ids []string) ([]edge, error) {
+// rels are the resolved entity relations (see relationEdges); the caller loads them once per expansion.
+func (g *SQLiteGraph) neighbours(ctx context.Context, ids []string, rels []edge) ([]edge, error) {
 	ph := placeholders(len(ids))
 	var edges []edge
+	inIDs := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		inIDs[id] = true
+	}
 
 	linkRows, err := g.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT l.source_document_id, d.id
@@ -241,36 +251,11 @@ func (g *SQLiteGraph) neighbours(ctx context.Context, ids []string) ([]edge, err
 	}
 	linkRows.Close()
 
-	// TAGS are handled as shared-tag edges below; ATTACHMENTS point to files, not notes.
-	relRows, err := g.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT DISTINCT ds.id, dt.id, r.relation_type
-		FROM entity_relations r
-		LEFT JOIN entities es ON es.id = r.source_entity_id COLLATE NOCASE
-		LEFT JOIN entities et ON et.id = r.target_entity_id COLLATE NOCASE
-		JOIN documents ds ON ds.id = es.document_id OR ds.title = r.source_entity_id COLLATE NOCASE
-		JOIN documents dt ON dt.id = et.document_id OR dt.title = r.target_entity_id COLLATE NOCASE
-		WHERE r.relation_type NOT IN ('TAGS', 'ATTACHMENTS') AND (ds.id IN (%[1]s) OR dt.id IN (%[1]s))`, ph), idArgs(ids, 2)...)
-	if err != nil && strings.Contains(err.Error(), "no such column") {
-		relRows, err = g.db.QueryContext(ctx, fmt.Sprintf(`
-			SELECT ds.id, dt.id, r.relation_type
-			FROM entity_relations r
-			JOIN documents ds ON ds.title = r.source_entity_id COLLATE NOCASE
-			JOIN documents dt ON dt.title = r.target_entity_id COLLATE NOCASE
-			WHERE r.relation_type NOT IN ('TAGS', 'ATTACHMENTS') AND (ds.id IN (%[1]s) OR dt.id IN (%[1]s))`, ph), idArgs(ids, 2)...)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("graph relations: %w", err)
-	}
-	for relRows.Next() {
-		var e edge
-		if err := relRows.Scan(&e.source, &e.target, &e.relation); err != nil {
-			relRows.Close()
-			return nil, fmt.Errorf("graph relations scan: %w", err)
+	for _, e := range rels {
+		if inIDs[e.source] || inIDs[e.target] {
+			edges = append(edges, e)
 		}
-		e.weight = relationWeight(e.relation)
-		edges = append(edges, e)
 	}
-	relRows.Close()
 
 	tagRows, err := g.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT a.document_id, b.document_id, a.tag_id
@@ -313,12 +298,19 @@ func isNumeric(tag string) bool {
 
 // sections returns up to maxGraphSectionsPerDocument non-empty sections per document, in document order.
 func (g *SQLiteGraph) sections(ctx context.Context, docIDs []string, nodes map[string]*graphNode) ([]Candidate, error) {
+	// The window keeps the first sections per document inside SQLite, so the section text of whole books
+	// never reaches Go; length() avoids reading the text of the sections it skips.
 	rows, err := g.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT s.id, s.document_id, d.path, d.title, s.heading, s.content
-		FROM sections s
+		FROM (
+			SELECT rowid AS rid, row_number() OVER (PARTITION BY document_id ORDER BY rowid) AS rn
+			FROM sections
+			WHERE document_id IN (%s) AND length(content) > 0
+		) f
+		JOIN sections s ON s.rowid = f.rid
 		JOIN documents d ON d.id = s.document_id
-		WHERE s.document_id IN (%s) AND s.content != ''
-		ORDER BY s.rowid`, placeholders(len(docIDs))), idArgs(docIDs, 1)...)
+		WHERE f.rn <= %d
+		ORDER BY s.rowid`, placeholders(len(docIDs)), maxGraphSectionsPerDocument), idArgs(docIDs, 1)...)
 	if err != nil {
 		return nil, fmt.Errorf("graph sections: %w", err)
 	}
