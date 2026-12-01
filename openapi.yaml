@@ -578,6 +578,41 @@ components:
                       `context`: delivered in the context but not cited by the model.
                   source:
                     $ref: '#/components/schemas/DocumentSource'
+            usage:
+              type: object
+              description: >
+                Token counts and context budget use of a generated answer (omitted for retrieve-only results).
+                `estimated_cost` is only set for cloud models with a price in `pricing` of the md-ai config.
+              properties:
+                prompt_tokens:
+                  type: integer
+                output_tokens:
+                  type: integer
+                estimated:
+                  type: boolean
+                  description: The provider reported no counts; they were estimated (~3 bytes per token).
+                context_tokens:
+                  type: integer
+                  description: Estimated size of the vault context sent to the model.
+                context_budget:
+                  type: integer
+                  description: >
+                    Context token budget of the answering model's locality (`max_context_tokens` for local,
+                    `cloud_max_context_tokens` for cloud models).
+                context_truncated:
+                  type: boolean
+                  description: Retrieved blocks were left out because the budget was exhausted.
+                dropped_blocks:
+                  type: integer
+                estimated_cost:
+                  type: object
+                  properties:
+                    amount:
+                      type: number
+                      example: 0.0042
+                    currency:
+                      type: string
+                      example: "USD"
             citation_check:
               type: object
               description: >

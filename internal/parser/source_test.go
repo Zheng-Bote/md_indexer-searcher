@@ -11,9 +11,9 @@ import (
 
 func TestParseFile_SourceFrontmatter(t *testing.T) {
 	for name, front := range map[string]string{
-		"yaml":         `source: "../All_about_Microservices.pdf"`,
-		"quoted key":   `"source": "../All_about_Microservices.pdf"`,
-		"json object":  `{"source":"../All_about_Microservices.pdf"}`,
+		"yaml":        `source: "../All_about_Microservices.pdf"`,
+		"quoted key":  `"source": "../All_about_Microservices.pdf"`,
+		"json object": `{"source":"../All_about_Microservices.pdf"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "Microservices.md")

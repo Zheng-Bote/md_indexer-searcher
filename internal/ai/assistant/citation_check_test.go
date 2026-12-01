@@ -24,7 +24,7 @@ func TestAssistant_CitationCheck(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("verified, tolerant match and unverified", func(t *testing.T) {
-		ans, err := newAsst("SQLite [Doc: ./DOCS/adr/001-sqlite.md#decision], invented [Doc: docs/hallucinated.md#Fake] " +
+		ans, err := newAsst("SQLite [Doc: ./DOCS/adr/001-sqlite.md#decision], invented [Doc: docs/hallucinated.md#Fake] "+
 			"and again [Doc: docs/hallucinated.md#Fake].").Ask(ctx, "What ADR was decided for SQLite?", nil)
 		if err != nil {
 			t.Fatalf("Ask: %v", err)

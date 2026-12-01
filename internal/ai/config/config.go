@@ -47,6 +47,17 @@ type Config struct {
 	CloudTimeoutSeconds   int               `json:"cloud_timeout_seconds" yaml:"cloud_timeout_seconds"`
 	ClaudeEffort          string            `json:"claude_effort" yaml:"claude_effort"`
 	ClaudeEffortByModel   map[string]string `json:"claude_effort_by_model" yaml:"claude_effort_by_model"`
+
+	// Pricing maps cloud model names to their prices; answers of listed models report an estimated cost.
+	Pricing map[string]ModelPrice `json:"pricing" yaml:"pricing"`
+}
+
+// ModelPrice is the price of a cloud model per one million tokens.
+type ModelPrice struct {
+	Input  float64 `json:"input" yaml:"input"`
+	Output float64 `json:"output" yaml:"output"`
+	// Currency is an ISO 4217 code; empty means USD.
+	Currency string `json:"currency" yaml:"currency"`
 }
 
 // Retriever implementations.
@@ -261,10 +272,27 @@ func (c *Config) Validate() error {
 	if !validEffort(c.ClaudeEffort) {
 		return fmt.Errorf("invalid claude effort %q (low, medium, high, xhigh, max)", c.ClaudeEffort)
 	}
+	for model, price := range c.Pricing {
+		if price.Input < 0 || price.Output < 0 {
+			return fmt.Errorf("pricing for model %s must not be negative", model)
+		}
+		if price.Currency != "" && len(price.Currency) != 3 {
+			return fmt.Errorf("pricing currency for model %s must be an ISO 4217 code like USD or EUR", model)
+		}
+	}
 	if c.Retriever != RetrieverHybrid && c.Retriever != RetrieverClassic {
 		return fmt.Errorf("retriever must be %q or %q, got %q", RetrieverHybrid, RetrieverClassic, c.Retriever)
 	}
 	return nil
+}
+
+// PriceFor returns the configured price of model; the currency defaults to USD.
+func (c *Config) PriceFor(model string) (ModelPrice, bool) {
+	price, ok := c.Pricing[model]
+	if ok && price.Currency == "" {
+		price.Currency = "USD"
+	}
+	return price, ok
 }
 
 // EffortFor returns the configured Claude effort for model.

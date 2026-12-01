@@ -288,7 +288,7 @@ func (a *Assistant) ask(
 	}
 
 	// 3. Build prioritized context
-	blocks := tgt.builder.BuildContext(retrievalRes)
+	blocks, ctxStats := tgt.builder.BuildContextStats(retrievalRes)
 	formattedContext := tgt.builder.FormatContext(blocks)
 	if onPlan != nil {
 		onPlan(retrievalRes.Plan, len(blocks))
@@ -350,6 +350,7 @@ func (a *Assistant) ask(
 		Gaps:     detectedGaps,
 
 		CitationCheck: check,
+		Usage:         a.usage(tgt, genResp, sysPrompt, userPrompt, ctxStats),
 	}
 
 	if session != nil {
@@ -488,6 +489,33 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 // isDocumentBlock reports whether a context block stems from a vault document (not a synthesized block).
 func isDocumentBlock(b model.ContextBlock) bool {
 	return b.Source != "" && b.Source != "knowledge-graph" && b.Source != "architecture-model"
+}
+
+// usage reports token counts (estimated when the provider reports none), context budget use and,
+// for cloud models with a configured price, the estimated cost.
+func (a *Assistant) usage(tgt target, resp *model.GenerateResponse, sysPrompt, userPrompt string, stats contextbuilder.Stats) *model.Usage {
+	u := &model.Usage{
+		PromptTokens:     resp.PromptTokens,
+		OutputTokens:     resp.OutputTokens,
+		ContextTokens:    stats.Tokens,
+		ContextBudget:    stats.Budget,
+		ContextTruncated: stats.Dropped > 0,
+		DroppedBlocks:    stats.Dropped,
+	}
+	if u.PromptTokens == 0 && u.OutputTokens == 0 {
+		u.PromptTokens = (len(sysPrompt) + len(userPrompt) + 2) / 3
+		u.OutputTokens = (len(resp.Response) + 2) / 3
+		u.Estimated = true
+	}
+	if tgt.locality == model.LocalityCloud {
+		if price, ok := a.cfg.PriceFor(tgt.model); ok {
+			u.EstimatedCost = &model.Cost{
+				Amount:   (float64(u.PromptTokens)*price.Input + float64(u.OutputTokens)*price.Output) / 1e6,
+				Currency: price.Currency,
+			}
+		}
+	}
+	return u
 }
 
 // contextWindowStep rounds the window up so that small prompt size changes do not force Ollama to reload the model.

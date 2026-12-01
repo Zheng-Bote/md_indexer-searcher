@@ -329,6 +329,28 @@ func sourceSuffix(src *entities.DocumentSource) string {
 	return fmt.Sprintf(" (%s)", src.Name)
 }
 
+// usageLine renders token counts, context budget use and the estimated cost of an answer.
+func usageLine(u *model.Usage) string {
+	if u == nil {
+		return ""
+	}
+	approx := ""
+	if u.Estimated {
+		approx = "~"
+	}
+	line := fmt.Sprintf("Usage: %s%d -> %s%d tokens", approx, u.PromptTokens, approx, u.OutputTokens)
+	if u.ContextBudget > 0 {
+		line += fmt.Sprintf(" | context %d%% of %d", u.ContextTokens*100/u.ContextBudget, u.ContextBudget)
+	}
+	if u.ContextTruncated {
+		line += fmt.Sprintf(" (truncated, %d blocks left out)", u.DroppedBlocks)
+	}
+	if c := u.EstimatedCost; c != nil {
+		line += fmt.Sprintf(" | ~%.4f %s", c.Amount, c.Currency)
+	}
+	return line
+}
+
 // statusSuffix marks sources that are not fully backed by a citation of the model.
 func statusSuffix(status model.CitationStatus) string {
 	switch status {
@@ -364,6 +386,10 @@ func printSourcesAndGaps(ans *model.Answer) {
 			}
 			fmt.Printf("- %s%s\n", c.Path, sec)
 		}
+	}
+
+	if line := usageLine(ans.Usage); line != "" {
+		fmt.Printf("\n%s\n", line)
 	}
 
 	if len(ans.Gaps) > 0 {

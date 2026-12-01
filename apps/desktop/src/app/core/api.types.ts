@@ -128,6 +128,22 @@ export interface Answer {
   gaps?: KnowledgeGap[] | null;
   /** Set for generated answers. */
   citation_check?: CitationCheck | null;
+  /** Set for generated answers. */
+  usage?: Usage | null;
+}
+
+/** Token counts and context budget use of a generated answer. */
+export interface Usage {
+  prompt_tokens: number;
+  output_tokens: number;
+  /** Counts were estimated because the provider reported none. */
+  estimated?: boolean;
+  context_tokens: number;
+  context_budget: number;
+  context_truncated: boolean;
+  dropped_blocks?: number;
+  /** Only for cloud models with a configured price. */
+  estimated_cost?: { amount: number; currency: string } | null;
 }
 
 /** Outgoing wikilink target that resolves to a document of the current vault. */
