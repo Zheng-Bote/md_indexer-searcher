@@ -3,7 +3,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { Answer } from '../core/api.types';
-import { AnswerView, formatDuration } from './answer-view';
+import { AnswerView, formatDuration, formatTokens, formatUsage } from './answer-view';
 
 function render(answer: Answer, durationMs: number | null = null): HTMLElement {
   const fixture = TestBed.createComponent(AnswerView);
@@ -104,6 +104,25 @@ describe('AnswerView', () => {
     expect(el.querySelector('[data-testid="citation-status"]')).toBeNull();
   });
 
+  it('shows a usage line for generated answers only', () => {
+    const el = render({
+      ...base,
+      answer: 'ok',
+      usage: {
+        prompt_tokens: 3120,
+        output_tokens: 420,
+        context_tokens: 3120,
+        context_budget: 4000,
+        context_truncated: false,
+      },
+    });
+    expect(el.querySelector('[data-testid="usage"]')?.textContent?.trim()).toBe(
+      '3,1k → 420 Tokens · Kontext 78 %',
+    );
+
+    expect(render({ ...base, answer: 'ok' }).querySelector('[data-testid="usage"]')).toBeNull();
+  });
+
   it('sanitizes HTML coming from the model', () => {
     const el = render({ ...base, answer: 'ok <img src="x" onerror="alert(1)"><script>alert(2)</script>' });
 
@@ -129,5 +148,33 @@ describe('formatDuration', () => {
     expect(formatDuration(0)).toBe('0:00');
     expect(formatDuration(9_400)).toBe('0:09');
     expect(formatDuration(190_532)).toBe('3:11');
+  });
+});
+
+describe('formatUsage', () => {
+  it('marks truncated context, estimated counts and the cloud cost', () => {
+    expect(
+      formatUsage({
+        prompt_tokens: 15800,
+        output_tokens: 900,
+        estimated: true,
+        context_tokens: 16000,
+        context_budget: 16000,
+        context_truncated: true,
+        dropped_blocks: 3,
+        estimated_cost: { amount: 0.1015, currency: 'USD' },
+      }),
+    ).toBe('~15,8k → ~900 Tokens · Kontext 100 % (gekürzt, 3 Treffer weggelassen) · ~0,10\u00a0$');
+  });
+
+  it('returns null without usage', () => {
+    expect(formatUsage(null)).toBeNull();
+    expect(formatUsage(undefined)).toBeNull();
+  });
+
+  it('formats token counts compactly', () => {
+    expect(formatTokens(999)).toBe('999');
+    expect(formatTokens(1000)).toBe('1,0k');
+    expect(formatTokens(3120)).toBe('3,1k');
   });
 });

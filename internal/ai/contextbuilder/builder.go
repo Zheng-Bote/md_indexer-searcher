@@ -30,8 +30,24 @@ func NewContextBuilder(maxTokens int) *ContextBuilder {
 	}
 }
 
+// Stats describes how the context budget was used by BuildContextStats.
+type Stats struct {
+	// Tokens is the estimated size of the budgeted blocks.
+	Tokens int
+	// Budget is the configured context token budget.
+	Budget int
+	// Dropped counts blocks left out because the budget was exhausted.
+	Dropped int
+}
+
 // BuildContext converts retrieved evidence into ordered blocks within the token budget.
 func (b *ContextBuilder) BuildContext(res *model.RetrievalResult) []model.ContextBlock {
+	blocks, _ := b.BuildContextStats(res)
+	return blocks
+}
+
+// BuildContextStats is BuildContext that also reports budget usage.
+func (b *ContextBuilder) BuildContextStats(res *model.RetrievalResult) ([]model.ContextBlock, Stats) {
 	var blocks []model.ContextBlock
 
 	// 1. Entities (Priority 1)
@@ -149,7 +165,7 @@ func (b *ContextBuilder) BuildContext(res *model.RetrievalResult) []model.Contex
 		currentTokens += block.Tokens
 	}
 
-	return budgeted
+	return budgeted, Stats{Tokens: currentTokens, Budget: b.maxTokens, Dropped: len(blocks) - len(budgeted)}
 }
 
 func formatArchitecture(arch *model.ArchitectureContext) string {

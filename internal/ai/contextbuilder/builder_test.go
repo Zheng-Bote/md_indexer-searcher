@@ -60,6 +60,19 @@ func TestContextBuilder_Budgeting(t *testing.T) {
 	if len(blocks) >= 3 {
 		t.Errorf("expected budgeting to truncate blocks, got %d", len(blocks))
 	}
+
+	blocks, stats := cb.BuildContextStats(res)
+	tokens := 0
+	for _, b := range blocks {
+		tokens += b.Tokens
+	}
+	if stats.Budget != 50 || stats.Tokens != tokens || stats.Dropped != 3-len(blocks) || stats.Dropped == 0 {
+		t.Errorf("unexpected stats %+v for %d blocks with %d tokens", stats, len(blocks), tokens)
+	}
+
+	if _, stats := NewContextBuilder(4000).BuildContextStats(res); stats.Dropped != 0 || stats.Budget != 4000 {
+		t.Errorf("expected no dropped blocks with a large budget, got %+v", stats)
+	}
 }
 
 func DocumentSnippetStub() []model.DocumentSnippet {

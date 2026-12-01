@@ -220,4 +220,30 @@ type Answer struct {
 	Gaps     []KnowledgeGap     `json:"gaps,omitempty"`
 	// CitationCheck is set for generated answers (not for retrieve-only results).
 	CitationCheck *CitationCheck `json:"citation_check,omitempty"`
+	// Usage reports token counts and context budget use; set for generated answers.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage reports the token counts of a generated answer and how full the context budget was.
+type Usage struct {
+	PromptTokens int `json:"prompt_tokens"`
+	OutputTokens int `json:"output_tokens"`
+	// Estimated is true when the provider reported no counts and they were estimated (~3 bytes/token).
+	Estimated bool `json:"estimated,omitempty"`
+	// ContextTokens is the estimated size of the vault context sent to the model.
+	ContextTokens int `json:"context_tokens"`
+	// ContextBudget is the context token budget of the answering model's locality.
+	ContextBudget int `json:"context_budget"`
+	// ContextTruncated is true when retrieved blocks were left out because the budget was exhausted.
+	ContextTruncated bool `json:"context_truncated"`
+	// DroppedBlocks counts the context blocks left out by the budget.
+	DroppedBlocks int `json:"dropped_blocks,omitempty"`
+	// EstimatedCost is set for cloud models with a configured price.
+	EstimatedCost *Cost `json:"estimated_cost,omitempty"`
+}
+
+// Cost is an amount of money in an ISO 4217 currency.
+type Cost struct {
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
 }

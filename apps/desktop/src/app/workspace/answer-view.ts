@@ -6,7 +6,7 @@ import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { marked } from 'marked';
-import { Answer, SourceCitation } from '../core/api.types';
+import { Answer, SourceCitation, Usage } from '../core/api.types';
 import { providerLabel } from './model-options';
 
 @Component({
@@ -88,6 +88,10 @@ import { providerLabel } from './model-options';
           </div>
         }
 
+        @if (usage(); as line) {
+          <p class="text-muted-foreground text-xs" data-testid="usage">{{ line }}</p>
+        }
+
         @if (gaps().length > 0) {
           <div>
             <h3 class="mb-1.5 text-sm font-medium">Wissenslücken</h3>
@@ -116,6 +120,7 @@ export class AnswerView {
   protected readonly sources = computed(() => this.answer().sources ?? []);
   protected readonly gaps = computed(() => this.answer().gaps ?? []);
   protected readonly unverified = computed(() => this.answer().citation_check?.unverified ?? []);
+  protected readonly usage = computed(() => formatUsage(this.answer().usage));
   protected readonly duration = computed(() => formatDuration(this.durationMs() ?? 0));
   protected readonly origin = computed(() => {
     const a = this.answer();
@@ -136,6 +141,47 @@ export class AnswerView {
   protected fileName(path: string): string {
     return path.split(/[\\/]/).pop() ?? path;
   }
+}
+
+/**
+ * Formats token counts, context budget use and the estimated cost as one line, e.g.
+ * `3,1k → 420 Tokens · Kontext 78 % · ~0,0042 $`.
+ */
+export function formatUsage(usage: Usage | null | undefined): string | null {
+  if (!usage) {
+    return null;
+  }
+  const approx = usage.estimated ? '~' : '';
+  const parts = [
+    `${approx}${formatTokens(usage.prompt_tokens)} → ${approx}${formatTokens(usage.output_tokens)} Tokens`,
+  ];
+  if (usage.context_budget > 0) {
+    const percent = Math.round((usage.context_tokens / usage.context_budget) * 100);
+    let context = `Kontext ${percent} %`;
+    if (usage.context_truncated) {
+      context += ` (gekürzt, ${usage.dropped_blocks ?? 0} Treffer weggelassen)`;
+    }
+    parts.push(context);
+  }
+  const cost = usage.estimated_cost;
+  if (cost) {
+    const amount = new Intl.NumberFormat('de-DE', {
+      style: 'currency',
+      currency: cost.currency,
+      minimumSignificantDigits: 2,
+      maximumSignificantDigits: 2,
+    }).format(cost.amount);
+    parts.push(`~${amount}`);
+  }
+  return parts.join(' · ');
+}
+
+/** Formats a token count compactly: `420`, `3,1k`. */
+export function formatTokens(n: number): string {
+  if (n < 1000) {
+    return String(n);
+  }
+  return `${(n / 1000).toFixed(1).replace('.', ',')}k`;
 }
 
 /** Formats milliseconds as `m:ss`. */

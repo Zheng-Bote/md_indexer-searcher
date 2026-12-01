@@ -157,3 +157,33 @@ func TestConfig_Validate(t *testing.T) {
 		t.Errorf("expected error for unknown retriever")
 	}
 }
+
+func TestConfig_Pricing(t *testing.T) {
+	c := DefaultConfig()
+	c.DBPath = "x.db"
+	c.Pricing = map[string]ModelPrice{
+		"claude-opus-5-5": {Input: 5, Output: 25},
+		"gemini-pro":      {Input: 1.25, Output: 10, Currency: "EUR"},
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if p, ok := c.PriceFor("claude-opus-5-5"); !ok || p.Currency != "USD" || p.Output != 25 {
+		t.Errorf("expected USD default, got %+v %v", p, ok)
+	}
+	if p, ok := c.PriceFor("gemini-pro"); !ok || p.Currency != "EUR" {
+		t.Errorf("expected EUR, got %+v %v", p, ok)
+	}
+	if _, ok := c.PriceFor("qwen3:14b"); ok {
+		t.Error("expected no price for unlisted model")
+	}
+
+	c.Pricing["bad"] = ModelPrice{Input: -1}
+	if err := c.Validate(); err == nil {
+		t.Error("expected error for negative price")
+	}
+	c.Pricing["bad"] = ModelPrice{Currency: "Euro"}
+	if err := c.Validate(); err == nil {
+		t.Error("expected error for invalid currency")
+	}
+}

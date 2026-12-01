@@ -226,7 +226,7 @@ make api-run
 - `GET /api/backlinks/{name}`: Find documents that link to `{name}`
 - `GET /api/impact/{name}`: Recursive impact analysis for an entity
 - `GET /api/graph/{name}`: Recursive dependency tree for an entity
-- `POST /api/ai/ask`: Grounded AI answer (requires `-ai`); optional `model: {provider, name}` selects the answering model, provider failures return `502` with `error_kind`; each source has a `status` (`verified`, `path_only`, `context`), and `citation_check` reports citations of documents that were not in the context (`unverified`, removed from the sources)
+- `POST /api/ai/ask`: Grounded AI answer (requires `-ai`); optional `model: {provider, name}` selects the answering model, provider failures return `502` with `error_kind`; `usage` reports prompt/output tokens, context budget use (`context_tokens` / `context_budget`, `context_truncated`) and, for priced cloud models, `estimated_cost`; each source has a `status` (`verified`, `path_only`, `context`), and `citation_check` reports citations of documents that were not in the context (`unverified`, removed from the sources)
 - `POST /api/ai/ask/stream`: Server-Sent Events (`text/event-stream`) variant of `/api/ai/ask` streaming `token`, `done`, and `error` events
 - `POST /api/ai/models/test`: Connectivity, credential, and latency (`duration_ms`) probe for the selected answer model without vault context
 - `GET /api/ai/models`: Local Ollama models (classified as generation/embedding/both from Ollama's capabilities and as local/cloud, with parameter size) plus the configured cloud models, and the default generation/embedding model (requires `-ai`); local models currently loaded in memory carry `loaded: true`; if Ollama is unreachable, only the cloud models are returned together with `local_error`
@@ -345,7 +345,7 @@ cp example.env ~/.config/md-indexer/.env && chmod 600 ~/.config/md-indexer/.env
 ./bin/md-ai ask "Wie funktioniert die Ingestion Pipeline?" --provider claude -m claude-sonnet-5-5
 ```
 
-Cloud models use their own budgets (`cloud_max_context_tokens`, `cloud_max_tokens`, `cloud_timeout_seconds`; Claude effort via `claude_effort`, default `medium`). Errors (invalid key, rate limit, refusal, truncated answer) are reported per provider; there is never a fallback to another provider or to a local model. For `claude-opus-5-5` / `claude-sonnet-5-5`, Anthropic's server-side refusal fallback is enabled: a declined request may be answered by another Claude model, and the answer always names the model that actually answered. Ollama models tagged `:cloud` (or `…-cloud`) run on Ollama's servers even through the local daemon and are treated as cloud models.
+Cloud models use their own budgets (`cloud_max_context_tokens`, `cloud_max_tokens`, `cloud_timeout_seconds`; Claude effort via `claude_effort`, default `medium`). Optional `pricing` (per model, price per 1M input/output tokens, see `md-ai.example.yaml`) adds an estimated cost to the answers of cloud models. Errors (invalid key, rate limit, refusal, truncated answer) are reported per provider; there is never a fallback to another provider or to a local model. For `claude-opus-5-5` / `claude-sonnet-5-5`, Anthropic's server-side refusal fallback is enabled: a declined request may be answered by another Claude model, and the answer always names the model that actually answered. Ollama models tagged `:cloud` (or `…-cloud`) run on Ollama's servers even through the local daemon and are treated as cloud models.
 
 #### Single-Shot Query (`ask`)
 
