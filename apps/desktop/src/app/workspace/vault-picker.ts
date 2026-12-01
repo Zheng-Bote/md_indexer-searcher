@@ -13,13 +13,20 @@ import { WorkspaceService } from './workspace.service';
   template: `
     <div class="flex flex-col gap-1.5">
       <span class="text-sm font-medium" id="vault-label">Vault</span>
-      <p
-        class="truncate rounded-md border px-2.5 py-1.5 text-sm"
+      <!-- Folder name plus the full, wrapped path: vaults in the same parent folder stay distinguishable. -->
+      <div
+        class="rounded-md border px-2.5 py-1.5"
+        role="group"
         aria-labelledby="vault-label"
-        [title]="vault() ?? ''"
+        data-testid="vault-path"
       >
-        {{ vault() ?? 'Kein Vault ausgewählt' }}
-      </p>
+        @if (vault(); as path) {
+          <p class="text-sm font-medium break-all">{{ vaultName() }}</p>
+          <p class="text-muted-foreground text-xs break-all">{{ path }}</p>
+        } @else {
+          <p class="text-sm">Kein Vault ausgewählt</p>
+        }
+      </div>
       @if (stats(); as st) {
         <p class="text-muted-foreground text-xs" data-testid="vault-stats">
           {{ st.documents }} Notizen · {{ st.entities }} Entitäten
@@ -56,6 +63,7 @@ export class VaultPicker {
   private readonly workspace = inject(WorkspaceService);
 
   protected readonly vault = computed(() => this.workspace.settings().vault);
+  protected readonly vaultName = computed(() => folderName(this.vault() ?? ''));
   protected readonly embeddingModel = computed(() => this.workspace.settings().embeddingModel);
   protected readonly stats = this.workspace.stats;
   protected readonly missingEmbeddings = computed(() => {
@@ -88,4 +96,10 @@ export class VaultPicker {
       toast.error('Indexierung fehlgeschlagen', { description: String(err) });
     }
   }
+}
+
+/** Last segment of a folder path, ignoring trailing separators (POSIX and Windows). */
+export function folderName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '');
+  return trimmed.split(/[\\/]/).pop() || trimmed || path;
 }
