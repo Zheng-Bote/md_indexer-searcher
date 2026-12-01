@@ -239,6 +239,7 @@ export class AskPanel {
         {
           signal: controller.signal,
           onToken: (token: string) => this.streamingText.update((prev) => prev + token),
+          onReset: () => this.streamingText.set(''),
         },
       );
       if (controller.signal.aborted) {

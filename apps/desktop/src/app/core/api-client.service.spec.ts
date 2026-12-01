@@ -45,6 +45,30 @@ describe('ApiClient', () => {
     expect(JSON.parse(init?.body as string)).toEqual({ question: 'Was ist MQTT?' });
   });
 
+  it('streams tokens and forwards reset events of discarded model reasoning', async () => {
+    const frames = [
+      { type: 'token', token: 'Let me think.' },
+      { type: 'reset' },
+      { type: 'token', token: 'Antwort' },
+      { type: 'done', answer: { answer: 'Antwort', sources: null } },
+    ]
+      .map((ev) => `data: ${JSON.stringify(ev)}\n\n`)
+      .join('');
+    fetchMock.mockResolvedValue(
+      new Response(frames, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+    let shown = '';
+
+    const answer = await client.ask('Frage', null, {
+      onToken: (t) => (shown += t),
+      onReset: () => (shown = ''),
+    });
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:4711/api/ai/ask/stream');
+    expect(shown).toBe('Antwort');
+    expect(answer.answer).toBe('Antwort');
+  });
+
   it('encodes the document path as query parameter', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(200, { success: true, data: { path: '/vault/A & B.md' } }),

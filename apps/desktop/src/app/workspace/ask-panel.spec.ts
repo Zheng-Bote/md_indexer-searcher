@@ -225,6 +225,26 @@ describe('AskPanel', () => {
     expect(capturedOptions?.signal?.aborted).toBe(true);
   });
 
+  it('discards the streamed preview when the stream reports model reasoning', async () => {
+    let opts: { onToken?: (token: string) => void; onReset?: () => void } | undefined;
+    ask.mockImplementation(
+      (_q: string, _m: unknown, o: { onToken?: (token: string) => void; onReset?: () => void }) => {
+        opts = o;
+        return new Promise<Answer>(() => {});
+      },
+    );
+
+    await submit('Frage');
+    opts?.onToken?.('Let me analyze the question.');
+    opts?.onReset?.();
+    opts?.onToken?.('Antwort');
+    fixture.detectChanges();
+
+    const preview = el.querySelector('[data-testid="streaming-preview"]')?.textContent ?? '';
+    expect(preview).toContain('Antwort');
+    expect(preview).not.toContain('analyze');
+  });
+
   it('does not ask while no answer model is available', async () => {
     answerBlocked.set(true);
 

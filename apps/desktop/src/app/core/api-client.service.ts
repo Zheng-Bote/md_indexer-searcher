@@ -49,10 +49,15 @@ export class ApiClient {
   ask(
     question: string,
     model?: ModelRef | null,
-    options?: { signal?: AbortSignal; onToken?: (token: string) => void },
+    options?: { signal?: AbortSignal; onToken?: (token: string) => void; onReset?: () => void },
   ): Promise<Answer> {
     if (options?.onToken) {
-      return this.askStream(question, model, options.onToken, options.signal);
+      return this.askStream(
+        question,
+        model,
+        { onToken: options.onToken, onReset: options.onReset },
+        options.signal,
+      );
     }
     return this.request<Answer>('/api/ai/ask', {
       method: 'POST',
@@ -65,7 +70,7 @@ export class ApiClient {
   private async askStream(
     question: string,
     model: ModelRef | null | undefined,
-    onToken: (token: string) => void,
+    handlers: StreamHandlers,
     signal?: AbortSignal,
   ): Promise<Answer> {
     const baseUrl = this.backend.apiBaseUrl();
@@ -91,9 +96,9 @@ export class ApiClient {
       );
     }
     if (response.body) {
-      return readSseStream(response.body, onToken);
+      return readSseStream(response.body, handlers);
     }
-    return parseSseBuffer(await response.text(), onToken);
+    return parseSseBuffer(await response.text(), handlers);
   }
 
   /** Tests connectivity, API key validity and latency of the selected answer model without vault context. */
@@ -156,8 +161,15 @@ export class ApiClient {
   }
 }
 
+/** Callbacks for streamed answers. */
+interface StreamHandlers {
+  onToken: (token: string) => void;
+  /** The tokens received so far were model reasoning; discard them. */
+  onReset?: () => void;
+}
+
 interface SseEvent {
-  type: 'token' | 'done' | 'error';
+  type: 'token' | 'reset' | 'done' | 'error';
   token?: string;
   answer?: Answer;
   error?: string;
@@ -166,7 +178,7 @@ interface SseEvent {
 
 async function readSseStream(
   stream: ReadableStream<Uint8Array>,
-  onToken: (token: string) => void,
+  handlers: StreamHandlers,
 ): Promise<Answer> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -184,14 +196,14 @@ async function readSseStream(
       while ((idx = buffer.indexOf('\n\n')) !== -1) {
         const frame = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
-        const ans = handleSseFrame(frame, onToken);
+        const ans = handleSseFrame(frame, handlers);
         if (ans) {
           finalAnswer = ans;
         }
       }
     }
     if (buffer.trim()) {
-      const ans = handleSseFrame(buffer, onToken);
+      const ans = handleSseFrame(buffer, handlers);
       if (ans) {
         finalAnswer = ans;
       }
@@ -205,11 +217,11 @@ async function readSseStream(
   return finalAnswer;
 }
 
-function parseSseBuffer(buffer: string, onToken: (token: string) => void): Answer {
+function parseSseBuffer(buffer: string, handlers: StreamHandlers): Answer {
   let finalAnswer: Answer | null = null;
   for (const frame of buffer.split('\n\n')) {
     if (frame.trim()) {
-      const ans = handleSseFrame(frame, onToken);
+      const ans = handleSseFrame(frame, handlers);
       if (ans) {
         finalAnswer = ans;
       }
@@ -221,7 +233,7 @@ function parseSseBuffer(buffer: string, onToken: (token: string) => void): Answe
   return finalAnswer;
 }
 
-function handleSseFrame(frame: string, onToken: (token: string) => void): Answer | null {
+function handleSseFrame(frame: string, handlers: StreamHandlers): Answer | null {
   for (const line of frame.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed.startsWith('data:')) {
@@ -229,7 +241,9 @@ function handleSseFrame(frame: string, onToken: (token: string) => void): Answer
     }
     const ev = JSON.parse(trimmed.slice(5).trim()) as SseEvent;
     if (ev.type === 'token' && ev.token) {
-      onToken(ev.token);
+      handlers.onToken(ev.token);
+    } else if (ev.type === 'reset') {
+      handlers.onReset?.();
     } else if (ev.type === 'error') {
       throw new ApiError(ev.error ?? 'Anfrage fehlgeschlagen.', ev.error_kind);
     } else if (ev.type === 'done' && ev.answer) {

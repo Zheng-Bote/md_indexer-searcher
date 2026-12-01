@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/md-indexer/internal/ai/citations"
@@ -21,6 +22,7 @@ import (
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
 	"github.com/md-indexer/internal/ai/provider"
+	"github.com/md-indexer/internal/ai/reasoning"
 	"github.com/md-indexer/internal/ai/retriever"
 	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/embedding"
@@ -63,6 +65,9 @@ type Assistant struct {
 	defaultRef   *model.ModelRef
 	// sources attaches the original source file of cited documents; set by WithSourceLookup.
 	sources SourceLookup
+	// reasoningModels remembers "provider/model" keys of models that emitted reasoning although
+	// thinking is disabled; their streams are withheld until the reasoning ends.
+	reasoningModels sync.Map
 }
 
 // SourceLookup returns the raw `source` frontmatter values of the documents at paths, keyed by path.
@@ -163,23 +168,26 @@ func (a *Assistant) WithDefaultModel(ref model.ModelRef) *Assistant {
 
 // Ask processes a single question and returns the grounded answer.
 func (a *Assistant) Ask(ctx context.Context, question string, session *conversation.Session) (*model.Answer, error) {
-	return a.AskStream(ctx, question, session, nil, nil)
+	return a.AskStream(ctx, question, session, nil, nil, nil)
 }
 
 // AskModel answers with the referenced model; nil uses the configured default model.
 func (a *Assistant) AskModel(ctx context.Context, question string, session *conversation.Session, ref *model.ModelRef) (*model.Answer, error) {
-	return a.ask(ctx, question, session, ref, nil, nil)
+	return a.ask(ctx, question, session, ref, nil, nil, nil)
 }
 
 // AskModelStream answers with the referenced model while streaming generated tokens via onToken.
+// onReset (optional) is called when tokens streamed so far turn out to be model reasoning and must be
+// discarded by the caller; the following tokens are the answer.
 func (a *Assistant) AskModelStream(
 	ctx context.Context,
 	question string,
 	session *conversation.Session,
 	ref *model.ModelRef,
 	onToken func(token string),
+	onReset func(),
 ) (*model.Answer, error) {
-	return a.ask(ctx, question, session, ref, nil, onToken)
+	return a.ask(ctx, question, session, ref, nil, onToken, onReset)
 }
 
 // TestModel sends a minimal ping prompt without vault context to the referenced model (or default
@@ -213,14 +221,16 @@ func (a *Assistant) TestModel(ctx context.Context, ref *model.ModelRef) (*model.
 
 // AskStream processes a single question, optionally reporting retrieval plan telemetry via onPlan
 // and streaming generated tokens via onToken when the provider supports StreamingLLMProvider.
+// onReset (optional) discards tokens that turned out to be model reasoning, see AskModelStream.
 func (a *Assistant) AskStream(
 	ctx context.Context,
 	question string,
 	session *conversation.Session,
 	onPlan func(plan *model.RetrievalPlanInfo, blocks int),
 	onToken func(token string),
+	onReset func(),
 ) (*model.Answer, error) {
-	return a.ask(ctx, question, session, nil, onPlan, onToken)
+	return a.ask(ctx, question, session, nil, onPlan, onToken, onReset)
 }
 
 // target describes which provider answers and with which budgets.
@@ -263,6 +273,7 @@ func (a *Assistant) ask(
 	ref *model.ModelRef,
 	onPlan func(plan *model.RetrievalPlanInfo, blocks int),
 	onToken func(token string),
+	onReset func(),
 ) (*model.Answer, error) {
 	tgt, err := a.resolve(ref)
 	if err != nil {
@@ -317,13 +328,17 @@ func (a *Assistant) ask(
 	}
 
 	var genResp *model.GenerateResponse
+	var filter *reasoning.StreamFilter
+	reasoningKey := tgt.provider.Name() + "/" + tgt.model
+	_, knownReasoning := a.reasoningModels.Load(reasoningKey)
 	if onToken != nil {
+		filter = reasoning.NewStreamFilter(knownReasoning, onToken, onReset)
 		if sp, ok := tgt.provider.(provider.StreamingLLMProvider); ok {
-			genResp, err = sp.GenerateStream(ctx, req, onToken)
+			genResp, err = sp.GenerateStream(ctx, req, filter.Write)
 		} else {
 			genResp, err = tgt.provider.Generate(ctx, req)
 			if err == nil && genResp.Response != "" {
-				onToken(genResp.Response)
+				filter.Write(genResp.Response)
 			}
 		}
 	} else {
@@ -333,14 +348,32 @@ func (a *Assistant) ask(
 		return nil, fmt.Errorf("llm generation failed: %w", err)
 	}
 
+	// Models that ignore think=false emit their reasoning as answer text; keep only the answer.
+	answerText, hadReasoning := reasoning.Strip(genResp.Response)
+	if hadReasoning || (filter != nil && filter.SawReasoning()) {
+		a.reasoningModels.Store(reasoningKey, true)
+	}
+	// A known reasoning model that hit max_tokens before `</think>` returned only (cut-off) reasoning.
+	cutOffReasoning := !hadReasoning && knownReasoning && tgt.maxTokens > 0 && genResp.OutputTokens >= tgt.maxTokens
+	if (hadReasoning && answerText == "") || cutOffReasoning {
+		return nil, fmt.Errorf("llm generation failed: %w", &provider.Error{
+			Provider: tgt.provider.Name(),
+			Kind:     provider.ErrKindTruncated,
+			Detail:   "the model returned only reasoning and no answer (max_tokens reached?)",
+		})
+	}
+	if filter != nil {
+		filter.Finish(answerText)
+	}
+
 	// 7. Post-process citations and knowledge gaps
-	cites, check := collectSources(genResp.Response, blocks, retrievalRes.Snippets)
+	cites, check := collectSources(answerText, blocks, retrievalRes.Snippets)
 	a.attachSources(ctx, cites)
-	detectedGaps := gaps.MergeGaps(retrievalRes.Gaps, gaps.DetectGaps(genResp.Response))
+	detectedGaps := gaps.MergeGaps(retrievalRes.Gaps, gaps.DetectGaps(answerText))
 
 	answer := &model.Answer{
 		Question: question,
-		Answer:   genResp.Response,
+		Answer:   answerText,
 		Intent:   intent,
 		Plan:     retrievalRes.Plan,
 		Model:    genResp.Model,
@@ -354,7 +387,7 @@ func (a *Assistant) ask(
 	}
 
 	if session != nil {
-		session.AddTurn(question, genResp.Response)
+		session.AddTurn(question, answerText)
 	}
 
 	return answer, nil
