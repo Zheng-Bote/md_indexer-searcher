@@ -24,7 +24,19 @@ python3 docs/benchmarks/bench_context.py --text-dir docs --models qwen3:14b --bu
 | qwen3:14b | 14.8B | 24000 | 32768 | 21063 | 3.4 | 156.4 | 135 | 15.8 | 164.8 |
 | qwen3:14b | 14.8B | 32000 | 40960 | 26519 | 3.7 | 223.0 | 119 | 14.6 | 233.7 |
 
+Model comparison at the same budgets (second run, same session):
+
+| Model | Params | Budget | num_ctx | Prompt tok | Load s | Prefill s | Prefill tok/s | Gen tok/s | Total s |
+|---|---|---|---|---|---|---|---|---|---|
+| moophlo/Qwen3-Coder-30B-A3B-Instruct-GGUF:latest | 30.5B (MoE, ~3B active) | 8000 | 16384 | 7167 | 7.6 | 15.4 | 465 | 34.5 | 26.7 |
+| moophlo/Qwen3-Coder-30B-A3B-Instruct-GGUF:latest | 30.5B (MoE, ~3B active) | 16000 | 24576 | 13838 | 5.9 | 41.9 | 330 | 29.4 | 52.3 |
+| gemma4:12b | 12B | 8000 | 16384 | 7311 | 2.5 | 33.1 | 221 | 23.7 | 41.1 |
+| gemma4:12b | 12B | 16000 | 24576 | 13831 | 0.0 | 63.3 | 219 | 21.9 | 69.2 |
+
 Findings:
+
+- The MoE model (~3B active parameters) prefills ~2.7× and generates ~1.8× faster than the dense `qwen3:14b`: 16000 tokens take as long as 8000 with `qwen3:14b`. Parameter size alone does not predict speed; active parameters do.
+- `gemma4:12b` is ~25–30% faster than `qwen3:14b`.
 
 - Prefill runs at a nearly constant ~150–170 tokens/s, so the wait grows linearly with the budget (~5.5 s per 1000 tokens).
 - With a target of ≤ 30–60 s prefill, **8000** fits a 14B model on this machine; 12000 already waits ~1 min, 16000 ~1.5 min.
