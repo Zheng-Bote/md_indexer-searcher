@@ -460,28 +460,8 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 	seen := make(map[string]bool)
 	seenUnverified := make(map[string]bool)
 
-	for _, c := range citations.ExtractCitations(response) {
-		// Numbered references point to the N-th block as labelled by FormatContext.
-		if n, isNumber := citations.BlockNumber(c.Path); isNumber && n <= len(blocks) {
-			b := blocks[n-1]
-			if !isDocumentBlock(b) {
-				continue
-			}
-			c.Path = b.Source
-			if c.Section == "" {
-				c.Section = b.Section
-			}
-		}
-		path, section, status, ok := delivered.Resolve(c.Path, c.Section)
-		if !ok {
-			key := c.Path + "#" + c.Section
-			if !seenUnverified[key] {
-				seenUnverified[key] = true
-				check.Unverified = append(check.Unverified, model.CitationRef{Path: c.Path, Section: c.Section})
-			}
-			continue
-		}
-		c.Path, c.Section, c.Status = path, section, status
+	// addCitation fills the snippet of a resolved citation and records it once.
+	addCitation := func(c model.SourceCitation) {
 		sectionKey := citations.SectionKey(c.Section)
 		for _, s := range snippets {
 			if s.DocumentPath == c.Path && (sectionKey == "" || citations.SectionKey(s.SectionTitle) == sectionKey) {
@@ -506,6 +486,46 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 			} else {
 				check.PathOnly++
 			}
+		}
+	}
+
+	for _, c := range citations.ExtractCitations(response) {
+		// Numbered references point to the N-th block as labelled by FormatContext.
+		if n, isNumber := citations.BlockNumber(c.Path); isNumber && n <= len(blocks) {
+			b := blocks[n-1]
+			if !isDocumentBlock(b) {
+				continue
+			}
+			c.Path = b.Source
+			if c.Section == "" {
+				c.Section = b.Section
+			}
+		}
+		path, section, status, ok := delivered.Resolve(c.Path, c.Section)
+		if !ok {
+			key := c.Path + "#" + c.Section
+			if !seenUnverified[key] {
+				seenUnverified[key] = true
+				check.Unverified = append(check.Unverified, model.CitationRef{Path: c.Path, Section: c.Section})
+			}
+			continue
+		}
+		resolved := []model.SourceCitation{{Path: path, Section: section, Status: status}}
+		// "Chapter 1, Chapter 4" lists several sections; a heading that really contains commas has
+		// already matched as a whole above.
+		if status == model.CitationPathOnly {
+			var parts []model.SourceCitation
+			for _, part := range citations.SplitSections(c.Section) {
+				if _, sec, st, ok := delivered.Resolve(path, part); ok && st == model.CitationVerified {
+					parts = append(parts, model.SourceCitation{Path: path, Section: sec, Status: st})
+				}
+			}
+			if len(parts) > 0 {
+				resolved = parts
+			}
+		}
+		for _, r := range resolved {
+			addCitation(r)
 		}
 	}
 
