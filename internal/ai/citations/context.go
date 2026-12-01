@@ -64,8 +64,9 @@ func (c *Context) Resolve(path, section string) (canonPath, canonSection string,
 	return canonPath, section, model.CitationPathOnly, true
 }
 
-// lookupPath finds a delivered path equal to path after normalization, or the single delivered path
-// that ends with it at a folder boundary (the model cited a relative path).
+// lookupPath finds a delivered path equal to path after normalization, the single delivered path that
+// ends with it at a folder boundary (the model cited a relative path), or the single delivered path
+// whose file name without extension equals it (the model cited the document title).
 func (c *Context) lookupPath(path string) (string, bool) {
 	n := normalizePath(path)
 	if n == "" {
@@ -83,7 +84,35 @@ func (c *Context) lookupPath(path string) (string, bool) {
 			match = canon
 		}
 	}
+	if match != "" {
+		return match, true
+	}
+	// Models also cite a document by its title, which is the file name without extension.
+	for norm, canon := range c.paths {
+		if strings.TrimSuffix(filepath.Base(norm), filepath.Ext(norm)) == n {
+			if match != "" {
+				return "", false // ambiguous
+			}
+			match = canon
+		}
+	}
 	return match, match != ""
+}
+
+// SplitSections splits a cited section that lists several sections ("Chapter 1, Chapter 4" or
+// "1.2; 1.3") into its parts. It returns nil when there is only one part.
+func SplitSections(section string) []string {
+	parts := strings.FieldsFunc(section, func(r rune) bool { return r == ',' || r == ';' })
+	if len(parts) < 2 {
+		return nil
+	}
+	var out []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func normalizePath(p string) string {
