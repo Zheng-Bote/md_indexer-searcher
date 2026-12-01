@@ -88,7 +88,7 @@ func TestPlaceholders(t *testing.T) {
 }
 
 func TestBuildPromptWithMode(t *testing.T) {
-	sys, _ := BuildPromptWithMode("Q?", "ctx", model.IntentADR, "Answer as a table.")
+	sys, _ := BuildPromptWith("Q?", "ctx", model.IntentADR, Options{ModeInstructions: "Answer as a table."})
 	base, _ := BuildPrompt("Q?", "ctx", model.IntentADR)
 	if !strings.HasPrefix(sys, base) {
 		t.Error("mode instructions must only be appended to the unchanged base prompt and intent note")
@@ -96,7 +96,7 @@ func TestBuildPromptWithMode(t *testing.T) {
 	if !strings.HasSuffix(sys, "Answer as a table.") || !strings.Contains(sys, "rules above always take precedence") {
 		t.Errorf("unexpected system prompt tail: %q", sys[len(base):])
 	}
-	if same, _ := BuildPromptWithMode("Q?", "ctx", model.IntentADR, "  "); same != base {
+	if same, _ := BuildPromptWith("Q?", "ctx", model.IntentADR, Options{ModeInstructions: "  "}); same != base {
 		t.Error("an empty mode must not change the prompt")
 	}
 }

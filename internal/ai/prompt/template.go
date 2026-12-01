@@ -21,12 +21,21 @@ Follow these rules strictly:
 
 // BuildPrompt creates the full user prompt containing system instructions, context, and question.
 func BuildPrompt(question string, contextText string, intent model.Intent) (systemPrompt string, userPrompt string) {
-	return BuildPromptWithMode(question, contextText, intent, "")
+	return BuildPromptWith(question, contextText, intent, Options{})
 }
 
-// BuildPromptWithMode is BuildPrompt with the instructions of a selected mode preset. They are only
-// appended after the base rules and the intent note; they cannot replace or remove them.
-func BuildPromptWithMode(question, contextText string, intent model.Intent, modeInstructions string) (systemPrompt string, userPrompt string) {
+// Options are per-question additions to the system prompt.
+type Options struct {
+	// ModeInstructions are the instructions of a selected mode preset. They are only appended after
+	// the base rules and the intent note; they cannot replace or remove them.
+	ModeInstructions string
+	// AnswerLanguage names the language of the question (see DetectLanguage). Models tend to follow
+	// the language of a long context; naming the language explicitly keeps the answer in it.
+	AnswerLanguage string
+}
+
+// BuildPromptWith is BuildPrompt with per-question options.
+func BuildPromptWith(question, contextText string, intent model.Intent, opts Options) (systemPrompt string, userPrompt string) {
 	intentNote := ""
 	switch intent {
 	case model.IntentADR:
@@ -38,7 +47,10 @@ func BuildPromptWithMode(question, contextText string, intent model.Intent, mode
 	}
 
 	sys := baseSystemPrompt + intentNote
-	if m := strings.TrimSpace(modeInstructions); m != "" {
+	if opts.AnswerLanguage != "" {
+		sys += fmt.Sprintf("\nThe [User Question] is written in %[1]s. Write the whole answer in %[1]s, even if the [Knowledge Context] is in another language; keep quotes, code and technical terms unchanged.", opts.AnswerLanguage)
+	}
+	if m := strings.TrimSpace(opts.ModeInstructions); m != "" {
 		sys += "\n\nAdditional instructions for this answer (the rules above always take precedence):\n" + m
 	}
 

@@ -400,7 +400,11 @@ func (a *Assistant) ask(
 	}
 
 	// 5. Construct prompts
-	sysPrompt, userPrompt := prompt.BuildPromptWithMode(fullQuestion, formattedContext, intent, modeText)
+	sysPrompt, userPrompt := prompt.BuildPromptWith(fullQuestion, formattedContext, intent, prompt.Options{
+		ModeInstructions: modeText,
+		// Detected on the current question only; the session history may be in another language.
+		AnswerLanguage: prompt.DetectLanguage(question),
+	})
 
 	// 6. Generate answer via LLM Provider
 	req := &model.GenerateRequest{
