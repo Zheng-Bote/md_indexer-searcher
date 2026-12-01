@@ -569,8 +569,40 @@ components:
                     example: "Architecture"
                   snippet:
                     type: string
+                  status:
+                    type: string
+                    enum: [verified, path_only, context]
+                    description: >
+                      `verified`: cited by the model and found in the delivered context (section too, if cited).
+                      `path_only`: cited, document delivered, but the cited section was not.
+                      `context`: delivered in the context but not cited by the model.
                   source:
                     $ref: '#/components/schemas/DocumentSource'
+            citation_check:
+              type: object
+              description: >
+                How the model's `[Doc: path#section]` citations match the delivered context (set for generated
+                answers, omitted for retrieve-only results). Paths are matched case-insensitively, ignoring `./`
+                and trailing slashes, and relative paths match a unique delivered path ending with them;
+                sections are matched by heading slug.
+              properties:
+                verified:
+                  type: integer
+                path_only:
+                  type: integer
+                context:
+                  type: integer
+                unverified:
+                  type: array
+                  description: Citations whose document was not in the context; they are not part of `sources`.
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        example: "docs/hallucinated.md"
+                      section:
+                        type: string
             gaps:
               type: array
               items:

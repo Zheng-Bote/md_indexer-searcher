@@ -334,7 +334,7 @@ func (a *Assistant) ask(
 	}
 
 	// 7. Post-process citations and knowledge gaps
-	cites := collectSources(genResp.Response, blocks, retrievalRes.Snippets)
+	cites, check := collectSources(genResp.Response, blocks, retrievalRes.Snippets)
 	a.attachSources(ctx, cites)
 	detectedGaps := gaps.MergeGaps(retrievalRes.Gaps, gaps.DetectGaps(genResp.Response))
 
@@ -348,6 +348,8 @@ func (a *Assistant) ask(
 		Locality: tgt.locality,
 		Sources:  cites,
 		Gaps:     detectedGaps,
+
+		CitationCheck: check,
 	}
 
 	if session != nil {
@@ -391,7 +393,7 @@ func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.A
 		}
 	}
 
-	cites := collectSources("", blocks, retrievalRes.Snippets)
+	cites, _ := collectSources("", blocks, retrievalRes.Snippets)
 	a.attachSources(ctx, cites)
 	return &model.Answer{
 		Question: question,
@@ -405,31 +407,39 @@ func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.A
 }
 
 // collectSources merges explicit [Doc: ...] citations from the LLM answer with the document
-// context blocks that were deterministically provided in the prompt budget.
-// Citations referencing paths not present in the retrieved snippets or context blocks are discarded.
-func collectSources(response string, blocks []model.ContextBlock, snippets []model.DocumentSnippet) []model.SourceCitation {
-	validPaths := make(map[string]bool, len(blocks)+len(snippets))
+// context blocks that were deterministically provided in the prompt budget, and reports how the
+// citations match that context. Citations whose document was not delivered are left out of the
+// sources and listed in the check as unverified.
+func collectSources(response string, blocks []model.ContextBlock, snippets []model.DocumentSnippet) ([]model.SourceCitation, *model.CitationCheck) {
+	delivered := citations.NewContext()
 	for _, s := range snippets {
-		if s.DocumentPath != "" {
-			validPaths[s.DocumentPath] = true
-		}
+		delivered.Add(s.DocumentPath, s.SectionTitle)
 	}
 	for _, b := range blocks {
-		if b.Source != "" && b.Source != "knowledge-graph" && b.Source != "architecture-model" {
-			validPaths[b.Source] = true
+		if isDocumentBlock(b) {
+			delivered.Add(b.Source, b.Section)
 		}
 	}
 
-	rawCites := citations.ExtractCitations(response)
+	check := &model.CitationCheck{}
 	var cites []model.SourceCitation
-	seen := make(map[string]bool, len(rawCites))
+	seen := make(map[string]bool)
+	seenUnverified := make(map[string]bool)
 
-	for _, c := range rawCites {
-		if !validPaths[c.Path] {
+	for _, c := range citations.ExtractCitations(response) {
+		path, section, status, ok := delivered.Resolve(c.Path, c.Section)
+		if !ok {
+			key := c.Path + "#" + c.Section
+			if !seenUnverified[key] {
+				seenUnverified[key] = true
+				check.Unverified = append(check.Unverified, model.CitationRef{Path: c.Path, Section: c.Section})
+			}
 			continue
 		}
+		c.Path, c.Section, c.Status = path, section, status
+		sectionKey := citations.SectionKey(c.Section)
 		for _, s := range snippets {
-			if s.DocumentPath == c.Path && (c.Section == "" || s.SectionTitle == c.Section) {
+			if s.DocumentPath == c.Path && (sectionKey == "" || citations.SectionKey(s.SectionTitle) == sectionKey) {
 				snip := contextbuilder.RedactSecrets(s.Content)
 				if len(snip) > 200 {
 					snip = snip[:200] + "..."
@@ -446,11 +456,16 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 			seen[key] = true
 			seen[c.Path] = true
 			cites = append(cites, c)
+			if c.Status == model.CitationVerified {
+				check.Verified++
+			} else {
+				check.PathOnly++
+			}
 		}
 	}
 
 	for _, b := range blocks {
-		if b.Source == "" || b.Source == "knowledge-graph" || b.Source == "architecture-model" {
+		if !isDocumentBlock(b) {
 			continue
 		}
 		key := b.Source + "#" + b.Section
@@ -463,9 +478,16 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 			Path:    b.Source,
 			Section: b.Section,
 			Snippet: b.Snippet,
+			Status:  model.CitationContext,
 		})
+		check.Context++
 	}
-	return cites
+	return cites, check
+}
+
+// isDocumentBlock reports whether a context block stems from a vault document (not a synthesized block).
+func isDocumentBlock(b model.ContextBlock) bool {
+	return b.Source != "" && b.Source != "knowledge-graph" && b.Source != "architecture-model"
 }
 
 // contextWindowStep rounds the window up so that small prompt size changes do not force Ollama to reload the model.

@@ -170,11 +170,39 @@ type ModelTestResult struct {
 	DurationMs int64  `json:"duration_ms"`
 }
 
-// SourceCitation represents a cited document or section in the answer.
-type SourceCitation struct {
+// CitationStatus says how a source is grounded in the context delivered to the model.
+type CitationStatus string
+
+const (
+	// CitationVerified: cited by the model; path (and section, if given) were in the context.
+	CitationVerified CitationStatus = "verified"
+	// CitationPathOnly: cited by the model; the document was in the context, the cited section was not.
+	CitationPathOnly CitationStatus = "path_only"
+	// CitationContext: not cited by the model, but delivered in the context.
+	CitationContext CitationStatus = "context"
+)
+
+// CitationRef is a citation as written by the model.
+type CitationRef struct {
 	Path    string `json:"path"`
 	Section string `json:"section,omitempty"`
-	Snippet string `json:"snippet,omitempty"`
+}
+
+// CitationCheck summarizes how the model's citations match the delivered context.
+type CitationCheck struct {
+	Verified int `json:"verified"`
+	PathOnly int `json:"path_only"`
+	Context  int `json:"context"`
+	// Unverified lists citations whose document was not in the context; they are not part of Sources.
+	Unverified []CitationRef `json:"unverified,omitempty"`
+}
+
+// SourceCitation represents a cited document or section in the answer.
+type SourceCitation struct {
+	Path    string         `json:"path"`
+	Section string         `json:"section,omitempty"`
+	Snippet string         `json:"snippet,omitempty"`
+	Status  CitationStatus `json:"status,omitempty"`
 	// Source is the original file or URL the cited document was converted from (frontmatter `source`).
 	Source *entities.DocumentSource `json:"source,omitempty"`
 }
@@ -190,4 +218,6 @@ type Answer struct {
 	Locality string             `json:"locality,omitempty"`
 	Sources  []SourceCitation   `json:"sources"`
 	Gaps     []KnowledgeGap     `json:"gaps,omitempty"`
+	// CitationCheck is set for generated answers (not for retrieve-only results).
+	CitationCheck *CitationCheck `json:"citation_check,omitempty"`
 }

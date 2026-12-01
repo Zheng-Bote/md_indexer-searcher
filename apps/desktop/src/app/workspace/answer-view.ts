@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Component, computed, input, output } from '@angular/core';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { marked } from 'marked';
@@ -10,7 +11,7 @@ import { providerLabel } from './model-options';
 
 @Component({
   selector: 'app-answer-view',
-  imports: [HlmCardImports, HlmBadgeImports],
+  imports: [HlmAlertImports, HlmCardImports, HlmBadgeImports],
   template: `
     <section hlmCard aria-labelledby="answer-title">
       <div hlmCardHeader>
@@ -47,6 +48,11 @@ import { providerLabel } from './model-options';
                     @if (source.section) {
                       <span class="text-muted-foreground"> · {{ source.section }}</span>
                     }
+                    @if (statusNote(source); as note) {
+                      <span class="text-muted-foreground italic" data-testid="citation-status">
+                        · {{ note }}</span
+                      >
+                    }
                     @if (source.source; as original) {
                       <span
                         class="text-muted-foreground"
@@ -59,6 +65,26 @@ import { providerLabel } from './model-options';
                 </li>
               }
             </ul>
+          </div>
+        }
+
+        @if (unverified().length > 0) {
+          <div hlmAlert data-testid="unverified-citations">
+            <h3 hlmAlertTitle>
+              {{ unverified().length }}
+              {{ unverified().length === 1 ? 'Zitat' : 'Zitate' }} ohne Beleg im Kontext
+            </h3>
+            <div hlmAlertDescription>
+              <p>
+                Das Modell hat Dokumente zitiert, die ihm nicht vorlagen. Sie fehlen deshalb in den
+                Quellen:
+              </p>
+              <ul class="mt-1 list-disc ps-5 font-mono text-xs">
+                @for (cite of unverified(); track $index) {
+                  <li>{{ cite.path }}{{ cite.section ? '#' + cite.section : '' }}</li>
+                }
+              </ul>
+            </div>
           </div>
         }
 
@@ -89,11 +115,23 @@ export class AnswerView {
   protected readonly html = computed(() => marked.parse(this.answer().answer, { async: false }));
   protected readonly sources = computed(() => this.answer().sources ?? []);
   protected readonly gaps = computed(() => this.answer().gaps ?? []);
+  protected readonly unverified = computed(() => this.answer().citation_check?.unverified ?? []);
   protected readonly duration = computed(() => formatDuration(this.durationMs() ?? 0));
   protected readonly origin = computed(() => {
     const a = this.answer();
     return a.locality === 'cloud' ? `Cloud · ${providerLabel(a.provider, a.model)}` : 'Lokal';
   });
+
+  protected statusNote(source: SourceCitation): string | null {
+    switch (source.status) {
+      case 'path_only':
+        return 'Abschnitt nicht im Kontext';
+      case 'context':
+        return 'nicht zitiert';
+      default:
+        return null;
+    }
+  }
 
   protected fileName(path: string): string {
     return path.split(/[\\/]/).pop() ?? path;
