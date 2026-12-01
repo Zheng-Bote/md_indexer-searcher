@@ -149,12 +149,12 @@ flowchart TD
     "use_entities": true,
     "use_graph": true,
     "use_vectors": true,
-    "graph_depth": 4,
+    "graph_depth": 2,
     "max_results": 15
   }
   ```
 - **Ablauf:**
-  1. Alle vier Quellen (FTS, Vektoren, Entitäten, gewichteter Graph bis Tiefe 4) laufen parallel bzw. kaskadiert.
+  1. Alle vier Quellen (FTS, Vektoren, Entitäten, gewichteter Graph bis Tiefe 2) laufen parallel bzw. kaskadiert. Tiefe 4 füllte das Budget mit lose verlinkten Notizen statt mit dem Architekturdokument selbst; dessen Abschnitte liefern jetzt die Fokus-Dokumente (siehe unten).
   2. `buildArchitectureContext` aggregiert alle gefundenen Dokumente, Entitäten, Relationen und Reasoning-Chains zu einem strukturierten `ArchitectureContext`:
      ```text
      Architecture Context:
@@ -191,3 +191,12 @@ flowchart TD
   1. FTS5 findet exakte Begriffe (`Raspberry`, `Sensor`), während die Vektorsuche (`bge-m3`) auch Komposita und Synonyme wie `Luftfeuchte-Logger` oder `Feuchtigkeitssensor` mit hoher Cosine Similarity liefert.
   2. Graph-Expansion (`GraphDepth = 1`) ergänzt unmittelbar verlinkte Notizen.
   3. Der Context Builder entfernt Near-Duplicates (Jaccard $\ge 0.80$), maskiert eventuelle Secrets (`[REDACTED]`), schätzt das Token-Budget konservativ (`~3 Bytes/Token`) und übergibt alle genutzten Kontextdokumente deterministisch in `Answer.Sources`.
+
+## Fokus-Dokumente (#88)
+
+Fragen zielen oft auf ein bestimmtes Dokument („Welche Scanner werden in … genannt?“, „Aus welchen Komponenten besteht GeoGallery?“). Abschnittsweise Suche lieferte dafür nur Bruchstücke. Nach der Fusion wählt der Retriever deshalb bis zu zwei **Fokus-Dokumente** (`internal/ai/hybrid/focus.go`):
+
+- **Auswahl:** Dokumente, deren Titel die meisten Suchbegriffe teilt (Präfix- und Stammformen zählen, z. B. „Scanner“/„Scanners“). Bei Architektur- und ADR-Fragen gewinnen ADR-Titel. Ein einzelnes gemeinsames Wort zählt nur, wenn das Dokument ohnehin der beste Treffer ist oder das Wort exakt passt und ein Treffer dieses Titelwort trägt („GeoGallery“ bestätigt „GeoGallery ADR“). Ohne Titeltreffer gibt es keinen Fokus, damit nicht beantwortbare Fragen keine fremden Dokumente aufblähen.
+- **Kontext:** Jedes Fokus-Dokument liefert eine **Gliederung** aller Überschriften (Priorität 2, damit Listen vollständig sind) und seine **übrigen Abschnitte** in Dokumentreihenfolge (Priorität 5, nach den Top-Treffern).
+- **Filter:** Abschnitte anderer Dokumente unter 30 % des besten Fusionswerts entfallen. Da RRF die Werte staucht, müssen neben Fokus-Dokumenten außerdem Volltext- und Vektorsuche übereinstimmen (nur wenn die Vektorsuche lief); Graph- und Entitätstreffer bleiben erhalten.
+- **Transparenz:** `plan.focus_documents` und `plan.filtered` zeigen Auswahl und verworfene Abschnitte.

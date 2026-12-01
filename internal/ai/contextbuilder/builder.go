@@ -107,8 +107,14 @@ func (b *ContextBuilder) BuildContextStats(res *model.RetrievalResult) ([]model.
 		switch s.Strategy {
 		case "entity":
 			prio = 1
+		case "outline":
+			// Outlines of focus documents are short and make lists complete; keep them early.
+			prio = 2
 		case "adr":
 			prio = 3
+		case "focus":
+			// Further sections of focus documents fill the budget after the top sections.
+			prio = 5
 		}
 
 		secHeader := ""
@@ -122,7 +128,7 @@ func (b *ContextBuilder) BuildContextStats(res *model.RetrievalResult) ([]model.
 			Score:    s.Score,
 			Source:   s.DocumentPath,
 			Section:  s.SectionTitle,
-			Snippet:  previewSnippet(redactedBody),
+			Snippet:  snippetPreview(s.Strategy, redactedBody),
 			Content:  content,
 			Tokens:   estimateTokens(content),
 		})
@@ -283,4 +289,13 @@ func (b *ContextBuilder) FormatContext(blocks []model.ContextBlock) string {
 // estimateTokens uses ~3 bytes per token, matching assistant.contextWindow for mixed German/English Markdown and code.
 func estimateTokens(s string) int {
 	return (len(s) + 2) / 3
+}
+
+// snippetPreview returns the source preview of a snippet; document outlines get none, since they are
+// not sections a reader would open.
+func snippetPreview(strategy, body string) string {
+	if strategy == "outline" {
+		return ""
+	}
+	return previewSnippet(body)
 }

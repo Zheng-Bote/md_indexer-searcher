@@ -61,7 +61,9 @@ func (p *Planner) Plan(query string, intent model.Intent) RetrievalPlan {
 	case QueryImpact:
 		plan = RetrievalPlan{QueryType: QueryImpact, UseFTS: true, UseEntities: true, UseGraph: true, GraphDepth: 3, MaxResults: 15}
 	case QueryArchitecture:
-		plan = RetrievalPlan{QueryType: QueryArchitecture, UseFTS: true, UseEntities: true, UseGraph: true, UseVectors: true, GraphDepth: 4, MaxResults: 15}
+		// Depth 2: deeper walks filled the budget with loosely linked notes instead of the
+		// architecture document itself (focus documents now supply its sections).
+		plan = RetrievalPlan{QueryType: QueryArchitecture, UseFTS: true, UseEntities: true, UseGraph: true, UseVectors: true, GraphDepth: 2, MaxResults: 15}
 	default:
 		plan = RetrievalPlan{QueryType: QueryExploration, UseFTS: true, UseEntities: true, UseGraph: true, UseVectors: true, GraphDepth: 1, MaxResults: 12}
 	}

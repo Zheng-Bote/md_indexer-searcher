@@ -57,9 +57,9 @@ func TestPlanner_Plan(t *testing.T) {
 		{"Was ist ADR-003?", model.IntentADR, QueryFact, false, 0, true},
 		{"Was ist der Encryption Service?", model.IntentEntity, QueryEntity, false, 0, true},
 		{"Welche Komponenten verwenden Encryption?", model.IntentImpact, QueryImpact, true, 3, false},
-		// Architecture depth 4 is capped by maxGraphDepth 3.
-		{"Wie funktioniert die Ingestion Pipeline?", model.IntentSearch, QueryArchitecture, true, 3, true},
-		{"How does the indexer work?", model.IntentSearch, QueryArchitecture, true, 3, true},
+		// Architecture walks depth 2; focus documents supply the architecture document's sections.
+		{"Wie funktioniert die Ingestion Pipeline?", model.IntentSearch, QueryArchitecture, true, 2, true},
+		{"How does the indexer work?", model.IntentSearch, QueryArchitecture, true, 2, true},
 		{"raspberry pi sensor", model.IntentSearch, QueryExploration, true, 1, true},
 	}
 	for _, tt := range tests {
