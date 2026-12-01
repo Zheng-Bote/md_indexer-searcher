@@ -87,6 +87,26 @@ func migrate(db *sql.DB) error {
 	return nil
 }
 
+// writerIndexes speed up retrieval on large vaults. Only md-indexer, the sole writer inside
+// <vault>/.md_indexer/, creates them (EnsureIndexes); md-api and md-ai work without them, just slower.
+var writerIndexes = []string{
+	// Graph expansion, focus documents and re-indexing select sections by document.
+	`CREATE INDEX IF NOT EXISTS idx_sections_document ON sections(document_id)`,
+	// The vector cache counts embeddings per model and loads those added since its last load.
+	`CREATE INDEX IF NOT EXISTS idx_section_embeddings_model_created ON section_embeddings(model, created_at)`,
+}
+
+// EnsureIndexes creates the indexes that only md-indexer may add. Existing indexes are kept, so after
+// the first run this is a no-op.
+func (r *SQLiteRepository) EnsureIndexes(ctx context.Context) error {
+	for _, stmt := range writerIndexes {
+		if _, err := r.db.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("create index: %w", err)
+		}
+	}
+	return nil
+}
+
 func (r *SQLiteRepository) UpsertDocument(ctx context.Context, doc *entities.Document) error {
 	var execErr error
 	tx, err := r.db.BeginTx(ctx, nil)
