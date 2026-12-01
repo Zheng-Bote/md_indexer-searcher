@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/md-indexer/internal/ai/contextbuilder"
 	"github.com/md-indexer/internal/ai/conversation"
 	"github.com/md-indexer/internal/ai/eval"
+	"github.com/md-indexer/internal/ai/export"
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
@@ -39,6 +42,8 @@ var (
 	modeID       string
 	scopePaths   []string
 	scopeTags    []string
+	outFile      string
+	outInVault   bool
 	cfg          = config.DefaultConfig()
 	rootCmd      = &cobra.Command{
 		Use:   "md-ai",
@@ -81,6 +86,8 @@ func init() {
 	rootCmd.PersistentFlags().StringSliceVar(&scopeTags, "scope-tag", nil, "Only use documents with one of these tags (repeatable or comma-separated)")
 	rootCmd.PersistentFlags().StringVar(&cfg.PromptsFile, "prompts-file", cfg.PromptsFile, "Prompt collection with modes and question templates (default: ~/.config/md-indexer/prompts.yaml)")
 
+	askCmd.Flags().StringVar(&outFile, "out", "", "Also write the answer with question, sources and metadata as Markdown to this file")
+	askCmd.Flags().BoolVar(&outInVault, "out-in-vault", false, "Allow --out inside the vault (the file is then indexed as a vault document)")
 	askCmd.Flags().BoolVar(&retrieveOnly, "retrieve-only", false, "Execute query planning, retrieval, and context budgeting without calling the LLM")
 
 	rootCmd.AddCommand(askCmd)
@@ -184,6 +191,11 @@ var askCmd = &cobra.Command{
 		if ctx == nil {
 			ctx = context.Background()
 		}
+		if outFile != "" {
+			if err := checkOutFile(outFile); err != nil {
+				return err
+			}
+		}
 
 		if retrieveOnly {
 			ans, err := asst.RetrieveOnly(ctx, question)
@@ -205,12 +217,15 @@ var askCmd = &cobra.Command{
 				return fmt.Errorf("error generating answer: %w", err)
 			}
 			printSourcesAndGaps(ans)
-			return nil
+			return writeOutFile(ans)
 		}
 
 		ans, err := asst.Ask(ctx, question, nil)
 		if err != nil {
 			return fmt.Errorf("error generating answer: %w", err)
+		}
+		if err := writeOutFile(ans); err != nil {
+			return err
 		}
 
 		if cfg.JSONOutput {
@@ -222,6 +237,48 @@ var askCmd = &cobra.Command{
 		printFormattedAnswer(ans)
 		return nil
 	},
+}
+
+// exportVault returns the absolute vault directory when --vault names an indexed vault, else "".
+func exportVault() string {
+	abs, err := filepath.Abs(vaultDir)
+	if err != nil {
+		return ""
+	}
+	if info, err := os.Stat(filepath.Join(abs, vaultdb.DirName)); err != nil || !info.IsDir() {
+		return ""
+	}
+	return abs
+}
+
+// checkOutFile rejects --out targets inside the vault unless --out-in-vault is set: md-indexer would
+// index the exported answer as a vault document.
+func checkOutFile(path string) error {
+	vault := exportVault()
+	if vault == "" || outInVault {
+		return nil
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(vault, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("--out %s is inside the vault %s and would be indexed as a vault document; choose another path or add --out-in-vault", path, vault)
+	}
+	return nil
+}
+
+// writeOutFile writes the answer as Markdown to --out, if given.
+func writeOutFile(ans *model.Answer) error {
+	if outFile == "" || ans == nil {
+		return nil
+	}
+	md := export.Markdown(ans, export.Meta{Date: time.Now(), Vault: exportVault(), Mode: modeID})
+	if err := os.WriteFile(outFile, []byte(md), 0o644); err != nil {
+		return fmt.Errorf("write --out: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "Answer written to %s\n", outFile)
+	return nil
 }
 
 var chatCmd = &cobra.Command{

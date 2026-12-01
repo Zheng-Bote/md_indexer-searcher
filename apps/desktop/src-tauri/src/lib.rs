@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Zheng-Bote
 // SPDX-License-Identifier: Apache-2.0
 
+mod export;
 mod sidecar;
 mod source;
 mod sysinfo;
@@ -79,6 +80,18 @@ fn open_source(app: AppHandle, target: String) -> Result<(), String> {
     source::open(&app, &target)
 }
 
+/// Writes an exported AI answer to a Markdown file picked in the save dialog. Returns the error
+/// "inside_vault" when the target lies inside `vault` and `allow_in_vault` is false.
+#[tauri::command]
+fn save_markdown_export(
+    path: String,
+    content: String,
+    vault: Option<String>,
+    allow_in_vault: bool,
+) -> Result<(), String> {
+    export::save(&path, &content, vault.as_deref(), allow_in_vault)
+}
+
 /// Returns total RAM, CPU core count, OS, and architecture for model recommendations.
 #[tauri::command]
 fn system_info() -> SystemInfo {
@@ -101,6 +114,7 @@ pub fn run() {
             version_status,
             open_release_url,
             open_source,
+            save_markdown_export,
             system_info
         ])
         .build(tauri::generate_context!())

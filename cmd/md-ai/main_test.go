@@ -4,6 +4,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,5 +31,36 @@ func TestEvalTargets(t *testing.T) {
 	}
 	if d := evalTargets(nil, nil); len(d) != 1 || d[0].Model != nil || d[0].Label() != "default" {
 		t.Errorf("default target: %+v", d)
+	}
+}
+
+func TestCheckOutFile(t *testing.T) {
+	vault := t.TempDir()
+	if err := os.Mkdir(filepath.Join(vault, ".md_indexer"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	defer func(v string, allow bool) { vaultDir, outInVault = v, allow }(vaultDir, outInVault)
+	vaultDir, outInVault = vault, false
+
+	if err := checkOutFile(filepath.Join(outside, "answer.md")); err != nil {
+		t.Errorf("outside the vault: %v", err)
+	}
+	for _, p := range []string{filepath.Join(vault, "answer.md"), filepath.Join(vault, "sub", "a.md")} {
+		if err := checkOutFile(p); err == nil || !strings.Contains(err.Error(), "--out-in-vault") {
+			t.Errorf("%s inside the vault must be rejected, got %v", p, err)
+		}
+	}
+	if err := checkOutFile(filepath.Join(vault+"-sibling", "a.md")); err != nil {
+		t.Errorf("a sibling folder with the vault name as prefix is outside: %v", err)
+	}
+	outInVault = true
+	if err := checkOutFile(filepath.Join(vault, "answer.md")); err != nil {
+		t.Errorf("--out-in-vault must allow it: %v", err)
+	}
+	// Without an indexed vault there is nothing to protect.
+	vaultDir, outInVault = outside, false
+	if err := checkOutFile(filepath.Join(outside, "answer.md")); err != nil {
+		t.Errorf("no vault: %v", err)
 	}
 }
