@@ -12,6 +12,9 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v2"
+
+	"github.com/md-indexer/internal/ai/model"
+	"github.com/md-indexer/internal/ai/scope"
 )
 
 // Preset kinds.
@@ -31,6 +34,8 @@ type Preset struct {
 	SystemAppend string   `json:"-" yaml:"system_append"`
 	Template     string   `json:"template,omitempty" yaml:"template"`
 	Vars         []string `json:"vars,omitempty" yaml:"vars"`
+	// Scope restricts retrieval while the mode is active (modes only).
+	Scope *model.Scope `json:"scope,omitempty" yaml:"scope"`
 	// Source is where the preset comes from; only "global" for now.
 	Source string `json:"source" yaml:"-"`
 }
@@ -111,6 +116,14 @@ func validate(p Preset) error {
 		}
 	default:
 		return fmt.Errorf("unknown kind %q (mode or template)", p.Kind)
+	}
+	if p.Scope != nil {
+		if p.Kind != KindMode {
+			return errors.New("scope is only supported for modes")
+		}
+		if err := scope.Validate(*p.Scope); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import {
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { ApiClient } from '../core/api-client.service';
 import { PromptPreset } from '../core/api.types';
+import { formatScopes } from './answer-view';
 import { WorkspaceService } from './workspace.service';
 
 const SELECT_CLASS =
@@ -54,6 +55,11 @@ const INPUT_CLASS =
                 }
               </select>
             </label>
+            @if (modeScope(); as text) {
+              <span class="text-muted-foreground text-xs" data-testid="mode-scope"
+                >Suchbereich: {{ text }}</span
+              >
+            }
           }
           @if (templates().length > 0) {
             <label class="flex items-center gap-1.5 text-sm">
@@ -127,6 +133,11 @@ export class PromptBar {
   protected readonly activeMode = computed(() => {
     const id = this.workspace.selectedMode();
     return this.modes().some((m) => m.id === id) ? id : '';
+  });
+  /** The scope of the selected mode, shown so the restriction is visible before asking. */
+  protected readonly modeScope = computed(() => {
+    const mode = this.modes().find((m) => m.id === this.activeMode());
+    return formatScopes([mode?.scope]);
   });
   protected readonly template = signal<PromptPreset | null>(null);
   protected readonly values = signal<Record<string, string>>({});

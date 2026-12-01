@@ -77,3 +77,46 @@ func TestRESTServer_PromptsAndModes(t *testing.T) {
 		t.Errorf("edited collection not picked up: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestRESTServer_AskScope(t *testing.T) {
+	repo, _ := setupTestServer(t)
+	cfg := config.DefaultConfig()
+	cfg.EnableVectors = false
+	asst := assistant.NewAssistant(cfg, classifier.NewRuleClassifier(), assistant.NewRetriever(repo.GetDB(), cfg),
+		contextbuilder.NewContextBuilder(1000), provider.NewMockProvider("Antwort"))
+	h := NewServer(search.NewSearchEngine(repo)).WithAssistant(asst).Handler()
+	do := func(h http.Handler, url, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", url, strings.NewReader(body)))
+		return rec
+	}
+
+	rec := do(h, "/api/ai/ask", `{"question":"What is PaymentService?","scope":{"tags":["#nothing-has-this"]}}`)
+	var res struct {
+		Data struct {
+			Plan struct {
+				Scope          []struct{ Tags []string }
+				ScopeDocuments *int `json:"scope_documents"`
+			}
+		}
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("ask with scope: %d %v", rec.Code, err)
+	}
+	if p := res.Data.Plan; len(p.Scope) != 1 || p.Scope[0].Tags[0] != "nothing-has-this" || p.ScopeDocuments == nil || *p.ScopeDocuments != 0 {
+		t.Errorf("plan must report the active scope and its document count: %+v", p)
+	}
+
+	for _, url := range []string{"/api/ai/ask", "/api/ai/ask/stream"} {
+		if rec := do(h, url, `{"question":"q","scope":{"paths":["docs/[ab]"]}}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s with invalid scope: %d, want 400", url, rec.Code)
+		}
+	}
+
+	classic := assistant.NewAssistant(cfg, classifier.NewRuleClassifier(), retriever.NewRetriever(repo.GetDB(), 3),
+		contextbuilder.NewContextBuilder(1000), provider.NewMockProvider("Antwort"))
+	hc := NewServer(search.NewSearchEngine(repo)).WithAssistant(classic).Handler()
+	if rec := do(hc, "/api/ai/ask", `{"question":"q","scope":{"tags":["x"]}}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("scope with the classic retriever: %d, want 400", rec.Code)
+	}
+}

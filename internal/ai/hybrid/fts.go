@@ -15,6 +15,12 @@ type FTSRetriever interface {
 	Search(ctx context.Context, terms []string, limit int) ([]Candidate, error)
 }
 
+// ScopedFTSRetriever is an FTSRetriever that can restrict the search to a scope itself, so that a
+// narrow scope still gets limit hits instead of the in-scope remainder of the vault-wide top hits.
+type ScopedFTSRetriever interface {
+	SearchIn(ctx context.Context, terms []string, limit int, scope *ScopeFilter) ([]Candidate, error)
+}
+
 // SQLiteFTS searches the fts_sections index with field weights.
 type SQLiteFTS struct {
 	db *sql.DB
@@ -31,7 +37,7 @@ const sectionQuery = `
 		-bm25(fts_sections, 0, 0, 1.0, 0.8, 0.7, 0.5, 0.4) AS score
 	FROM fts_sections f
 	JOIN documents d ON d.id = f.document_id
-	WHERE fts_sections MATCH ?
+	WHERE fts_sections MATCH ?%s
 	ORDER BY score DESC
 	LIMIT ?;
 `
@@ -42,7 +48,7 @@ const documentQuery = `
 	WITH top_docs AS (
 		SELECT id, -bm25(fts_documents, 0, 1.0, 0.5, 0.7) AS score
 		FROM fts_documents
-		WHERE fts_documents MATCH ?
+		WHERE fts_documents MATCH ?%s
 		ORDER BY score DESC
 		LIMIT ?
 	)
@@ -55,13 +61,25 @@ const documentQuery = `
 
 // Search runs a weighted OR query over the terms.
 func (f *SQLiteFTS) Search(ctx context.Context, terms []string, limit int) ([]Candidate, error) {
+	return f.SearchIn(ctx, terms, limit, nil)
+}
+
+// SearchIn is Search restricted to the documents of scope (nil searches the whole vault).
+func (f *SQLiteFTS) SearchIn(ctx context.Context, terms []string, limit int, scope *ScopeFilter) ([]Candidate, error) {
 	if len(terms) == 0 {
 		return nil, nil
 	}
-	match := ftsMatch(terms)
-	rows, err := f.db.QueryContext(ctx, sectionQuery, match, limit)
+	args := []interface{}{ftsMatch(terms)}
+	sectionFilter, documentFilter := "", ""
+	if scope != nil {
+		sectionFilter = "\n\t\tAND f.document_id IN (SELECT value FROM json_each(?))"
+		documentFilter = "\n\t\t\tAND id IN (SELECT value FROM json_each(?))"
+		args = append(args, scope.docJSON)
+	}
+	args = append(args, limit)
+	rows, err := f.db.QueryContext(ctx, fmt.Sprintf(sectionQuery, sectionFilter), args...)
 	if err != nil && strings.Contains(err.Error(), "no such table") {
-		rows, err = f.db.QueryContext(ctx, documentQuery, match, limit)
+		rows, err = f.db.QueryContext(ctx, fmt.Sprintf(documentQuery, documentFilter), args...)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("fts search: %w", err)

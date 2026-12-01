@@ -140,6 +140,21 @@ export interface Answer {
   citation_check?: CitationCheck | null;
   /** Set for generated answers. */
   usage?: Usage | null;
+  plan?: RetrievalPlan | null;
+}
+
+/** Restriction of retrieval to part of the vault: path globs and/or tags (either matches). */
+export interface RetrievalScope {
+  paths?: string[] | null;
+  tags?: string[] | null;
+}
+
+/** Parts of the executed retrieval plan the app shows. */
+export interface RetrievalPlan {
+  /** Active scopes; a document must match all of them. */
+  scope?: RetrievalScope[] | null;
+  /** Number of documents inside the scope. */
+  scope_documents?: number;
 }
 
 /** Token counts and context budget use of a generated answer. */
@@ -201,6 +216,8 @@ export interface PromptPreset {
   kind: 'mode' | 'template';
   template?: string;
   vars?: string[] | null;
+  /** Modes only: retrieval is restricted to this scope while the mode is active. */
+  scope?: RetrievalScope | null;
   source: string;
 }
 

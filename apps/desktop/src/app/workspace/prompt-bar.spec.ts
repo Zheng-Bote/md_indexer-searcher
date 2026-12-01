@@ -84,6 +84,24 @@ describe('PromptBar', () => {
     expect(selected()).toBe('short');
   });
 
+  it('shows the scope of the selected mode', async () => {
+    await create([
+      ...presets,
+      {
+        id: 'books',
+        label: 'Nur Rust',
+        kind: 'mode',
+        scope: { paths: ['Rust/**'], tags: ['rust'] },
+        source: 'global',
+      },
+    ]);
+    expect(el.querySelector('[data-testid="mode-scope"]')).toBeNull();
+    select('mode-select', 'books');
+    expect(el.querySelector('[data-testid="mode-scope"]')?.textContent?.trim()).toBe(
+      'Suchbereich: Rust/** #rust',
+    );
+  });
+
   it('fills a template and blocks it until every placeholder has a value', async () => {
     await create(presets);
     select('template-select', 'compare');

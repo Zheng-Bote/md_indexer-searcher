@@ -70,6 +70,25 @@ type RetrievalPlanInfo struct {
 	VectorTimings *VectorTimings `json:"vector_timings,omitempty"`
 	// GraphMs is the time the graph expansion took.
 	GraphMs int64 `json:"graph_ms,omitempty"`
+	// Scope lists the active retrieval scopes (of the mode and of the request); a document must match all.
+	Scope []Scope `json:"scope,omitempty"`
+	// ScopeDocuments is the number of documents inside the scope (only set when a scope is active).
+	ScopeDocuments *int `json:"scope_documents,omitempty"`
+}
+
+// Scope restricts retrieval to part of the vault. A document matches when its path matches one of
+// Paths (if any) and it carries one of Tags (if any).
+type Scope struct {
+	// Paths are glob patterns relative to the vault (`*`, `?`, `**`); a pattern without wildcards
+	// names a folder or file. They match the end of the document path at a folder boundary.
+	Paths []string `json:"paths,omitempty" yaml:"paths"`
+	// Tags are tag names without '#', compared case-insensitively.
+	Tags []string `json:"tags,omitempty" yaml:"tags"`
+}
+
+// Empty reports a scope without any condition.
+func (s *Scope) Empty() bool {
+	return s == nil || (len(s.Paths) == 0 && len(s.Tags) == 0)
 }
 
 // VectorTimings breaks down one vector search.

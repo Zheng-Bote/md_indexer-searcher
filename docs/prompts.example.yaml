@@ -11,6 +11,13 @@
 #                     with [Doc: ...] citations, in the language of the question.
 #   kind: template  - a question with {{placeholders}}; the app asks for each var and fills it in.
 #                     Every placeholder must be listed in vars, and every var must be used.
+# Modes may restrict retrieval with a scope (only documents inside it are searched and cited):
+#   scope:
+#     paths: ["docs/adr/**", "Architecture"]  # vault-relative globs (*, ?, **); a name without
+#                                            # wildcards is a folder or file; any pattern may match
+#     tags: [security]                       # tags without '#'; any tag may match
+#   With both paths and tags, a document must match both. md-ai --scope-path/--scope-tag and the
+#   API field `scope` add a further scope that must match as well.
 # ids: lowercase letters, digits, '-' and '_'.
 
 prompts:
@@ -45,6 +52,15 @@ prompts:
     system_append: |
       Structure the answer as a Markdown table where it fits (e.g. comparisons). Keep the
       [Doc: ...] citations in the table cells or directly below the table.
+
+  - id: adr-only
+    label: "Nur ADRs"
+    description: "Sucht nur in Architekturentscheidungen (Ordner docs/adr)"
+    kind: mode
+    system_append: |
+      Answer from the Architecture Decision Records only; name the ADR of each statement.
+    scope:
+      paths: ["docs/adr/**"]
 
   - id: short
     label: "Kurz und knapp"
