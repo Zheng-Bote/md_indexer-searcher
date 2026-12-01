@@ -27,6 +27,11 @@ export interface ModelInfo {
   parameter_size?: string;
   /** Local model currently held in memory by Ollama; answers without a cold start. */
   loaded?: boolean;
+  /** Maximum context window of the model in tokens, if Ollama reports it. */
+  context_length?: number;
+  /** Mixture-of-experts models: experts per layer and experts active per token. */
+  expert_count?: number;
+  expert_used_count?: number;
 }
 
 /** Selects the model that answers a question. */
@@ -62,6 +67,11 @@ export interface ModelsResponse {
   active: {
     model: string;
     embedding_model: string;
+    /** Local context budget of md-api; fixed when `max_context_tokens_configured` is set. */
+    max_context_tokens?: number;
+    max_context_tokens_configured?: boolean;
+    cloud_max_context_tokens?: number;
+    max_tokens?: number;
   };
   local_error?: string;
 }

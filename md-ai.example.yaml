@@ -15,9 +15,10 @@ model: "qwen3:14b"
 temperature: 0.2
 max_tokens: 2048
 
-# Context token budget (~3 bytes/token). 4000 keeps CPU prefill fast (~2-3 min);
-# increase to 8000-16000 when running on GPU.
-max_context_tokens: 4000
+# Context token budget for local models (~3 bytes/token). Unset, md-ai and md-api use 4000, and the
+# desktop app picks a budget per question from host hardware and the selected model (prefill ~45 s,
+# see docs/benchmarks/context-budget.md). Setting it here fixes the budget and disables that.
+# max_context_tokens: 4000
 timeout_seconds: 600
 json_output: false
 

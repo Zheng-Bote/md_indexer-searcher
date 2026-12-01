@@ -83,7 +83,13 @@ func main() {
 		aiCfg.Retriever = *retrieverMode
 		aiCfg.EnableVectors = *enableVectors
 		aiCfg.EmbeddingModel = *embeddingModel
-		aiCfg.MaxContextTokens = *maxContextTokens
+		// Only an explicit flag overrides the config files; it also pins the local context budget.
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "max-context-tokens" {
+				aiCfg.MaxContextTokens = *maxContextTokens
+				aiCfg.MaxContextTokensConfigured = true
+			}
+		})
 		aiCfg.TimeoutSeconds = *timeoutSec
 		aiCfg.EnvFile = *envFile
 		if err := aiCfg.Validate(); err != nil {
@@ -101,7 +107,13 @@ func main() {
 		asst := assistant.NewAssistant(aiCfg, clf, ret, cb, prov).
 			WithModels(registry, contextbuilder.NewContextBuilder(aiCfg.CloudMaxContextTokens)).
 			WithSourceLookup(assistant.NewSourceLookup(repo.GetDB()))
-		active := rest.ActiveModels{Model: aiCfg.Model}
+		active := rest.ActiveModels{
+			Model:                      aiCfg.Model,
+			MaxContextTokens:           aiCfg.MaxContextTokens,
+			MaxContextTokensConfigured: aiCfg.MaxContextTokensConfigured,
+			CloudMaxContextTokens:      aiCfg.CloudMaxContextTokens,
+			MaxTokens:                  aiCfg.MaxTokens,
+		}
 		if aiCfg.EnableVectors {
 			active.EmbeddingModel = aiCfg.EmbeddingModel
 		}

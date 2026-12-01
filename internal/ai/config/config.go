@@ -21,9 +21,12 @@ type Config struct {
 	Temperature      float64 `json:"temperature" yaml:"temperature"`
 	MaxTokens        int     `json:"max_tokens" yaml:"max_tokens"`
 	MaxContextTokens int     `json:"max_context_tokens" yaml:"max_context_tokens"`
-	GraphDepth       int     `json:"graph_depth" yaml:"graph_depth"`
-	TimeoutSeconds   int     `json:"timeout_seconds" yaml:"timeout_seconds"`
-	JSONOutput       bool    `json:"json_output" yaml:"json_output"`
+	// MaxContextTokensConfigured is true when max_context_tokens was set explicitly (config file,
+	// MD_AI_MAX_CONTEXT_TOKENS or flag); clients may then not override the local context budget.
+	MaxContextTokensConfigured bool `json:"-" yaml:"-"`
+	GraphDepth                 int  `json:"graph_depth" yaml:"graph_depth"`
+	TimeoutSeconds             int  `json:"timeout_seconds" yaml:"timeout_seconds"`
+	JSONOutput                 bool `json:"json_output" yaml:"json_output"`
 
 	// Retriever selects the retrieval implementation: RetrieverHybrid or RetrieverClassic.
 	Retriever          string  `json:"retriever" yaml:"retriever"`
@@ -105,7 +108,16 @@ func (c *Config) LoadFromFile(path string) error {
 	if err != nil {
 		return err
 	}
-	return yaml.Unmarshal(data, c)
+	if err := yaml.Unmarshal(data, c); err != nil {
+		return err
+	}
+	var explicit struct {
+		MaxContextTokens *int `yaml:"max_context_tokens"`
+	}
+	if yaml.Unmarshal(data, &explicit) == nil && explicit.MaxContextTokens != nil {
+		c.MaxContextTokensConfigured = true
+	}
+	return nil
 }
 
 // LoadDefaultFiles loads ~/.config/md-indexer/ai.yaml and ./md-ai.yaml if they exist,
@@ -156,6 +168,7 @@ func (c *Config) LoadFromEnv() {
 	if val := os.Getenv("MD_AI_MAX_CONTEXT_TOKENS"); val != "" {
 		if i, err := strconv.Atoi(val); err == nil {
 			c.MaxContextTokens = i
+			c.MaxContextTokensConfigured = true
 		}
 	}
 	if val := os.Getenv("MD_AI_GRAPH_DEPTH"); val != "" {

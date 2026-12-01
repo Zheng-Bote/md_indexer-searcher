@@ -28,6 +28,12 @@ type Server struct {
 type ActiveModels struct {
 	Model          string `json:"model"`
 	EmbeddingModel string `json:"embedding_model"`
+	// MaxContextTokens is the local context budget; when MaxContextTokensConfigured is false,
+	// clients may send their own budget per question (max_context_tokens).
+	MaxContextTokens           int  `json:"max_context_tokens,omitempty"`
+	MaxContextTokensConfigured bool `json:"max_context_tokens_configured,omitempty"`
+	CloudMaxContextTokens      int  `json:"cloud_max_context_tokens,omitempty"`
+	MaxTokens                  int  `json:"max_tokens,omitempty"`
 }
 
 func NewServer(se search.SearchEngine) *Server {
@@ -169,12 +175,15 @@ func (s *Server) Handler() http.Handler {
 		var req struct {
 			Question string          `json:"question"`
 			Model    *model.ModelRef `json:"model,omitempty"`
+			// MaxContextTokens is the client's context budget for local models (see ActiveModels).
+			MaxContextTokens int `json:"max_context_tokens,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
 			return
 		}
-		ans, err := s.assistant.AskModel(r.Context(), req.Question, nil, req.Model)
+		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens}, nil, nil)
 		if err != nil {
 			respondAskError(w, err)
 			return
@@ -190,6 +199,8 @@ func (s *Server) Handler() http.Handler {
 		var req struct {
 			Question string          `json:"question"`
 			Model    *model.ModelRef `json:"model,omitempty"`
+			// MaxContextTokens is the client's context budget for local models (see ActiveModels).
+			MaxContextTokens int `json:"max_context_tokens,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
@@ -212,14 +223,15 @@ func (s *Server) Handler() http.Handler {
 			}
 		}
 
-		ans, err := s.assistant.AskModelStream(r.Context(), req.Question, nil, req.Model, func(token string) {
-			if token != "" {
-				writeEvent(map[string]interface{}{"type": "token", "token": token})
-			}
-		}, func() {
-			// The tokens sent so far were model reasoning; clients discard their preview.
-			writeEvent(map[string]interface{}{"type": "reset"})
-		})
+		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens}, func(token string) {
+				if token != "" {
+					writeEvent(map[string]interface{}{"type": "token", "token": token})
+				}
+			}, func() {
+				// The tokens sent so far were model reasoning; clients discard their preview.
+				writeEvent(map[string]interface{}{"type": "reset"})
+			})
 		if err != nil {
 			var perr *provider.Error
 			kind := ""

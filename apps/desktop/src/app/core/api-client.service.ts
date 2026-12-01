@@ -49,12 +49,22 @@ export class ApiClient {
   ask(
     question: string,
     model?: ModelRef | null,
-    options?: { signal?: AbortSignal; onToken?: (token: string) => void; onReset?: () => void },
+    options?: {
+      signal?: AbortSignal;
+      onToken?: (token: string) => void;
+      onReset?: () => void;
+      /** Context budget for local models; md-api ignores it for cloud models or a fixed ai.yaml value. */
+      maxContextTokens?: number;
+    },
   ): Promise<Answer> {
+    const body = JSON.stringify({
+      question,
+      ...(model ? { model } : {}),
+      ...(options?.maxContextTokens ? { max_context_tokens: options.maxContextTokens } : {}),
+    });
     if (options?.onToken) {
       return this.askStream(
-        question,
-        model,
+        body,
         { onToken: options.onToken, onReset: options.onReset },
         options.signal,
       );
@@ -62,14 +72,13 @@ export class ApiClient {
     return this.request<Answer>('/api/ai/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(model ? { question, model } : { question }),
+      body,
       signal: options?.signal,
     });
   }
 
   private async askStream(
-    question: string,
-    model: ModelRef | null | undefined,
+    body: string,
     handlers: StreamHandlers,
     signal?: AbortSignal,
   ): Promise<Answer> {
@@ -80,7 +89,7 @@ export class ApiClient {
     const response = await this.fetch(`${baseUrl}/api/ai/ask/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(model ? { question, model } : { question }),
+      body,
       signal,
     });
     if (!response.ok) {
