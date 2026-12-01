@@ -46,6 +46,19 @@ func TestAssistant_CitationCheck(t *testing.T) {
 		}
 	})
 
+	t.Run("context label form path > section", func(t *testing.T) {
+		ans, err := newAsst("SQLite [Doc: docs/adr/001-sqlite.md > Decision].").Ask(ctx, "What ADR was decided for SQLite?", nil)
+		if err != nil {
+			t.Fatalf("Ask: %v", err)
+		}
+		if len(ans.Sources) == 0 || ans.Sources[0].Status != model.CitationVerified || ans.Sources[0].Section != "Decision" {
+			t.Errorf("expected verified source, got %+v", ans.Sources)
+		}
+		if chk := ans.CitationCheck; chk == nil || chk.Verified != 1 || len(chk.Unverified) != 0 {
+			t.Errorf("unexpected citation check %+v", chk)
+		}
+	})
+
 	t.Run("section not in context", func(t *testing.T) {
 		ans, err := newAsst("See [Doc: docs/adr/001-sqlite.md#Consequences].").Ask(ctx, "What ADR was decided for SQLite?", nil)
 		if err != nil {

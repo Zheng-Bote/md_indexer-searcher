@@ -31,3 +31,24 @@ func TestExtractCitations_Empty(t *testing.T) {
 		t.Errorf("expected 0 citations, got %d", len(citations))
 	}
 }
+
+func TestExtractCitations_ContextLabelForm(t *testing.T) {
+	text := `Rootless needs care [Doc: /vault/podman.md > Rootless: funktioniert, aber ...].
+Same section [Doc: /vault/podman.md#Rootless: funktioniert, aber ...], nested label [Doc: /vault/a.md > Setup > Run],
+and a path with a plain ">" [Doc: /vault/a>b.md].`
+
+	got := ExtractCitations(text)
+	want := []struct{ path, section string }{
+		{"/vault/podman.md", "Rootless: funktioniert, aber ..."},
+		{"/vault/a.md", "Setup > Run"},
+		{"/vault/a>b.md", ""},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d deduplicated citations, got %+v", len(want), got)
+	}
+	for i, w := range want {
+		if got[i].Path != w.path || got[i].Section != w.section {
+			t.Errorf("citation %d = %+v, want %s # %s", i, got[i], w.path, w.section)
+		}
+	}
+}
