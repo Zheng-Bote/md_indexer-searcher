@@ -207,6 +207,16 @@ export interface VaultStats {
   embedding_model?: string;
 }
 
+/** Payload of GET /api/folders. */
+export interface FolderList {
+  folders: { path: string; documents: number }[] | null;
+}
+
+/** Payload of GET /api/tags. */
+export interface TagList {
+  tags: { name: string; documents: number }[] | null;
+}
+
 /** Entry of the prompt collection (GET /api/ai/prompts). */
 export interface PromptPreset {
   id: string;

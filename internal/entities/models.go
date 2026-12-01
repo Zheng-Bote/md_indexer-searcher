@@ -105,6 +105,19 @@ type GraphEdge struct {
 }
 
 // VaultStats summarizes the indexed content and vector embedding coverage of a vault.
+// FolderCount is a vault folder and the number of documents below it (all levels).
+type FolderCount struct {
+	// Path is relative to the vault, with '/' separators.
+	Path      string `json:"path"`
+	Documents int    `json:"documents"`
+}
+
+// TagCount is a tag and the number of documents carrying it.
+type TagCount struct {
+	Name      string `json:"name"`
+	Documents int    `json:"documents"`
+}
+
 type VaultStats struct {
 	Documents        int    `json:"documents"`
 	Sections         int    `json:"sections"`

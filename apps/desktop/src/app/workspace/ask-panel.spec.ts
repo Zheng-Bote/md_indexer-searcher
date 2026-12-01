@@ -8,7 +8,7 @@ import { Answer, ModelInfo, ModelRef } from '../core/api.types';
 import { EMPTY_SETTINGS } from '../core/settings.service';
 import { AskPanel, describeError } from './ask-panel';
 import { ContextBudget } from './model-options';
-import { WorkspaceService } from './workspace.service';
+import { ScopeFilter, WorkspaceService } from './workspace.service';
 
 const answer = (text: string): Answer => ({
   question: 'q',
@@ -29,6 +29,7 @@ describe('AskPanel', () => {
   let refreshModels: ReturnType<typeof vi.fn>;
   let budget: ReturnType<typeof signal<ContextBudget | null>>;
   let mode: ReturnType<typeof signal<string>>;
+  let scope: ReturnType<typeof signal<ScopeFilter>>;
   const models = signal<ModelInfo[]>([
     { name: 'qwen3:14b', size: 1, provider: 'ollama', locality: 'local', kind: 'generation' },
     {
@@ -48,6 +49,7 @@ describe('AskPanel', () => {
     answerBlocked = signal(false);
     budget = signal<ContextBudget | null>(null);
     mode = signal('');
+    scope = signal<ScopeFilter>({ paths: [], tags: [] });
     refreshModels = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -56,6 +58,8 @@ describe('AskPanel', () => {
           useValue: {
             ask,
             listPrompts: vi.fn().mockResolvedValue({ prompts: null }),
+            listFolders: vi.fn().mockResolvedValue({ folders: null }),
+            listTags: vi.fn().mockResolvedValue({ tags: null }),
             documentByPath: vi.fn(async (path: string) => ({
               id: 'o',
               path,
@@ -75,6 +79,7 @@ describe('AskPanel', () => {
             settings: () => ({ ...EMPTY_SETTINGS, answerModel: answerModel() }),
             contextBudget: budget,
             selectedMode: mode,
+            scopeFilter: scope,
             cloudConsent: consent,
             grantCloudConsent: (p: string) => consent.update((c) => new Set(c).add(p)),
           },
@@ -217,6 +222,17 @@ describe('AskPanel', () => {
     await settle();
 
     expect(ask.mock.calls[0][2].modeId).toBe('adr-review');
+  });
+
+  it('sends the scope filter with the question', async () => {
+    answerModel.set({ provider: 'ollama', name: 'qwen3:14b' });
+    ask.mockResolvedValue(answer('lokal'));
+    scope.set({ paths: ['Rust'], tags: ['security'] });
+
+    await submit('Frage');
+    await settle();
+
+    expect(ask.mock.calls[0][2].scope).toEqual({ paths: ['Rust'], tags: ['security'] });
   });
 
   it('sends only an automatic context budget with the question', async () => {

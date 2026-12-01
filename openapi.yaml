@@ -57,6 +57,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIResponse'
 
+  /api/folders:
+    get:
+      summary: Vault Folders
+      description: >
+        Folders that contain indexed documents (at any depth), relative to the vault, with the number of
+        documents below each, sorted by path. The vault root is the deepest folder containing all
+        documents. Used for the retrieval scope filter (`scope.paths`).
+      responses:
+        '200':
+          description: "`{ folders: [{ path, documents }] }`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIResponse'
+
+  /api/tags:
+    get:
+      summary: Vault Tags
+      description: >
+        Tags carried by at least `min_documents` documents, most used first; purely numeric tags are
+        left out. Used for the retrieval scope filter (`scope.tags`).
+      parameters:
+        - in: query
+          name: min_documents
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 2
+      responses:
+        '200':
+          description: "`{ tags: [{ name, documents }] }`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIResponse'
+        '400':
+          description: min_documents is not a positive integer
+
   /api/documents/{name}:
     get:
       summary: Get Document by Name

@@ -57,7 +57,8 @@ const INPUT_CLASS =
             </label>
             @if (modeScope(); as text) {
               <span class="text-muted-foreground text-xs" data-testid="mode-scope"
-                >Suchbereich: {{ text }}</span
+                >Suchbereich des Modus: {{ text
+                }}{{ filterActive() ? ' (gilt zusätzlich zum Filter)' : '' }}</span
               >
             }
           }
@@ -138,6 +139,11 @@ export class PromptBar {
   protected readonly modeScope = computed(() => {
     const mode = this.modes().find((m) => m.id === this.activeMode());
     return formatScopes([mode?.scope]);
+  });
+  /** A scope filter is set as well; both scopes apply. */
+  protected readonly filterActive = computed(() => {
+    const f = this.workspace.scopeFilter();
+    return f.paths.length > 0 || f.tags.length > 0;
   });
   protected readonly template = signal<PromptPreset | null>(null);
   protected readonly values = signal<Record<string, string>>({});

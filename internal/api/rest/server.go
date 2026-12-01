@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -117,6 +118,26 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/api/stats", func(w http.ResponseWriter, r *http.Request) {
 		res, err := s.searchEngine.Stats(r.Context(), s.activeModels.EmbeddingModel)
 		respondJSON(w, res, err)
+	})
+
+	// Folders and tags for the retrieval scope filter of the desktop app.
+	r.Get("/api/folders", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.searchEngine.Folders(r.Context())
+		respondJSON(w, map[string]interface{}{"folders": res}, err)
+	})
+
+	r.Get("/api/tags", func(w http.ResponseWriter, r *http.Request) {
+		minDocs := 2
+		if v := r.URL.Query().Get("min_documents"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				http.Error(w, `{"success":false,"error":"min_documents must be a positive integer"}`, http.StatusBadRequest)
+				return
+			}
+			minDocs = n
+		}
+		res, err := s.searchEngine.Tags(r.Context(), minDocs)
+		respondJSON(w, map[string]interface{}{"tags": res}, err)
 	})
 
 	r.Get("/api/documents/{name}", func(w http.ResponseWriter, r *http.Request) {
