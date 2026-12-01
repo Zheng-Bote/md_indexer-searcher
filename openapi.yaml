@@ -236,6 +236,13 @@ paths:
                     host hardware and model). Clamped to 1000-262144; ignored for cloud models and when
                     `max_context_tokens` is configured explicitly. Also accepted by `/api/ai/ask/stream`.
                   example: 7000
+                mode_id:
+                  type: string
+                  description: >
+                    Mode preset of `GET /api/ai/prompts` whose instructions are appended to the system prompt
+                    (after the grounding rules, which it cannot override). Unknown ids return 400. Also
+                    accepted by `/api/ai/ask/stream`.
+                  example: "adr-review"
       responses:
         '200':
           description: Grounded answer with citations and detected knowledge gaps
@@ -267,6 +274,62 @@ paths:
                       error_kind:
                         type: string
                         enum: [auth, rate_limit, refusal, truncated, timeout, unavailable]
+
+  /api/ai/prompts:
+    get:
+      summary: Prompt Collection (Modes and Question Templates)
+      description: >
+        Returns the valid presets of the prompt collection (`prompts_file`, default
+        `~/.config/md-indexer/prompts.yaml`, see `docs/prompts.example.yaml`). The file is read on every
+        request, so edits apply without a restart. A missing file yields an empty list; invalid entries
+        are skipped and described in `errors`. Requires `-ai`.
+      responses:
+        '200':
+          description: Presets and problems of skipped entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      prompts:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              example: "depends-on"
+                            label:
+                              type: string
+                              example: "Was hängt ab von …?"
+                            description:
+                              type: string
+                            kind:
+                              type: string
+                              enum: [mode, template]
+                            template:
+                              type: string
+                              description: Question with `{{placeholders}}` (templates only).
+                              example: "Welche Komponenten hängen von {{topic}} ab?"
+                            vars:
+                              type: array
+                              items:
+                                type: string
+                              example: ["topic"]
+                            source:
+                              type: string
+                              enum: [global]
+                      errors:
+                        type: array
+                        items:
+                          type: string
+        '501':
+          description: AI assistant not configured
 
   /api/ai/models:
     get:

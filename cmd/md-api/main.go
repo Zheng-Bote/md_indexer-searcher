@@ -106,7 +106,8 @@ func main() {
 		}
 		asst := assistant.NewAssistant(aiCfg, clf, ret, cb, prov).
 			WithModels(registry, contextbuilder.NewContextBuilder(aiCfg.CloudMaxContextTokens)).
-			WithSourceLookup(assistant.NewSourceLookup(repo.GetDB()))
+			WithSourceLookup(assistant.NewSourceLookup(repo.GetDB())).
+			WithPrompts(aiCfg.PromptsPath())
 		active := rest.ActiveModels{
 			Model:                      aiCfg.Model,
 			MaxContextTokens:           aiCfg.MaxContextTokens,

@@ -22,6 +22,7 @@ import (
 	"github.com/md-indexer/internal/ai/conversation"
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
+	"github.com/md-indexer/internal/ai/prompt"
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/entities"
 	"github.com/md-indexer/internal/vaultdb"
@@ -34,6 +35,7 @@ var (
 	vaultDir     string
 	retrieveOnly bool
 	streamOutput bool
+	modeID       string
 	cfg          = config.DefaultConfig()
 	rootCmd      = &cobra.Command{
 		Use:   "md-ai",
@@ -64,12 +66,15 @@ func init() {
 	rootCmd.PersistentFlags().IntVar(&cfg.TimeoutSeconds, "timeout", cfg.TimeoutSeconds, "LLM request timeout in seconds")
 	rootCmd.PersistentFlags().BoolVar(&cfg.JSONOutput, "json", cfg.JSONOutput, "Output response in JSON format")
 	rootCmd.PersistentFlags().BoolVar(&streamOutput, "stream", false, "Stream generated tokens incrementally in text mode")
+	rootCmd.PersistentFlags().StringVar(&modeID, "mode", "", "Mode preset of the prompt collection to answer with (see 'md-ai prompts')")
+	rootCmd.PersistentFlags().StringVar(&cfg.PromptsFile, "prompts-file", cfg.PromptsFile, "Prompt collection with modes and question templates (default: ~/.config/md-indexer/prompts.yaml)")
 
 	askCmd.Flags().BoolVar(&retrieveOnly, "retrieve-only", false, "Execute query planning, retrieval, and context budgeting without calling the LLM")
 
 	rootCmd.AddCommand(askCmd)
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(gapsCmd)
+	rootCmd.AddCommand(promptsCmd)
 	rootCmd.AddCommand(versionCmd)
 }
 
@@ -123,6 +128,17 @@ func initAssistant() (*assistant.Assistant, *sql.DB, error) {
 		fmt.Fprintf(os.Stderr, "Note: %s (%s) is a cloud model; excerpts of your notes are sent to that provider.\n", cfg.Model, providerID)
 	}
 	asst.WithDefaultModel(ref)
+	asst.WithPrompts(cfg.PromptsPath())
+	if modeID != "" {
+		presets, err := asst.Presets()
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, ok := presets.Mode(modeID); !ok {
+			return nil, nil, fmt.Errorf("unknown mode %q; list the available modes with 'md-ai prompts'", modeID)
+		}
+		asst.WithDefaultMode(modeID)
+	}
 	return asst, db, nil
 }
 
@@ -241,6 +257,37 @@ var chatCmd = &cobra.Command{
 			fmt.Println()
 			printFormattedAnswer(ans)
 			fmt.Println()
+		}
+		return nil
+	},
+}
+
+var promptsCmd = &cobra.Command{
+	Use:   "prompts",
+	Short: "List the modes and question templates of the prompt collection",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		path := cfg.PromptsPath()
+		presets, err := prompt.LoadPresets(path)
+		if err != nil {
+			return err
+		}
+		if cfg.JSONOutput {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(presets)
+		}
+		fmt.Printf("Prompt collection: %s\n", path)
+		if len(presets.Presets) == 0 {
+			fmt.Println("No presets (see prompts.example.yaml).")
+		}
+		for _, p := range presets.Presets {
+			fmt.Printf("- %-24s %-8s %s\n", p.ID, p.Kind, p.Label)
+			if p.Kind == prompt.KindTemplate {
+				fmt.Printf("  %s\n", p.Template)
+			}
+		}
+		for _, e := range presets.Errors {
+			fmt.Fprintf(os.Stderr, "Warning: %s\n", e)
 		}
 		return nil
 	},

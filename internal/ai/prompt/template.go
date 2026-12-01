@@ -21,6 +21,12 @@ Follow these rules strictly:
 
 // BuildPrompt creates the full user prompt containing system instructions, context, and question.
 func BuildPrompt(question string, contextText string, intent model.Intent) (systemPrompt string, userPrompt string) {
+	return BuildPromptWithMode(question, contextText, intent, "")
+}
+
+// BuildPromptWithMode is BuildPrompt with the instructions of a selected mode preset. They are only
+// appended after the base rules and the intent note; they cannot replace or remove them.
+func BuildPromptWithMode(question, contextText string, intent model.Intent, modeInstructions string) (systemPrompt string, userPrompt string) {
 	intentNote := ""
 	switch intent {
 	case model.IntentADR:
@@ -32,6 +38,9 @@ func BuildPrompt(question string, contextText string, intent model.Intent) (syst
 	}
 
 	sys := baseSystemPrompt + intentNote
+	if m := strings.TrimSpace(modeInstructions); m != "" {
+		sys += "\n\nAdditional instructions for this answer (the rules above always take precedence):\n" + m
+	}
 
 	var sb strings.Builder
 	sb.WriteString("[Knowledge Context]\n")
