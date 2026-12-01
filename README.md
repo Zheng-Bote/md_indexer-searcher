@@ -106,7 +106,7 @@ For local semantic search, vector embeddings, and grounded question answering, `
    ```
 
 > [!TIP]
-> The AI layer can be configured via `~/.config/md-indexer/ai.yaml` or `./md-ai.yaml` (see [`md-ai.example.yaml`](md-ai.example.yaml)). On systems with unified GPU memory (such as Apple Silicon M1/M2/M3/M4 with 16GB+ RAM), the context window `max_context_tokens` can be comfortably increased from `4000` to `12000` or `16000`, and `timeout_seconds` reduced to `120`.
+> The AI layer can be configured via `~/.config/md-indexer/ai.yaml` or `./md-ai.yaml` (see [`md-ai.example.yaml`](md-ai.example.yaml)). On systems with unified GPU memory (such as Apple Silicon M1/M2/M3/M4 with 16GB+ RAM), the context budget `max_context_tokens` can be raised from `4000` to about `8000` for a 14B model: on an M1 Max the prompt prefill runs at ~170 tokens/s, i.e. ~40 s at 8000 and ~90 s at 16000, plus up to ~2 min for a full answer, so keep `timeout_seconds` at `300` or more (see [`docs/benchmarks/context-budget.md`](docs/benchmarks/context-budget.md)).
 
 ### 2. Build Tools & Binaries
 
