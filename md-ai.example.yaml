@@ -41,6 +41,9 @@ fusion_vector_weight: 0.35
 fusion_graph_weight: 0.20
 fusion_entity_weight: 0.10
 
+# Prompt collection with answer modes and question templates (see docs/prompts.example.yaml).
+# prompts_file: "/home/<user>/.config/md-indexer/prompts.yaml"   # default path; also --prompts-file
+
 # Cloud models (providers enabled in md_indexer's .env, see example.env). Local values above are
 # tuned for CPU inference; cloud models get their own budgets.
 # env_file: "/home/<user>/.config/md-indexer/.env"   # default path; also -env-file / MD_AI_ENV_FILE (no ~ expansion)

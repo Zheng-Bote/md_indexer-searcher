@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/md-indexer/internal/ai/assistant"
 	"github.com/md-indexer/internal/ai/model"
+	"github.com/md-indexer/internal/ai/prompt"
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/entities"
 	"github.com/md-indexer/internal/search"
@@ -63,10 +64,11 @@ func (s *Server) WithModelLister(l provider.ModelLister, active ActiveModels) *S
 // so clients can show a specific message. Other errors stay 500.
 func respondAskError(w http.ResponseWriter, err error) {
 	var unknown *provider.ErrUnknownModel
+	var unknownMode *assistant.ErrUnknownMode
 	var perr *provider.Error
 	status, kind := http.StatusInternalServerError, ""
 	switch {
-	case errors.As(err, &unknown):
+	case errors.As(err, &unknown), errors.As(err, &unknownMode):
 		status = http.StatusBadRequest
 	case errors.As(err, &perr):
 		status, kind = http.StatusBadGateway, perr.Kind
@@ -177,13 +179,15 @@ func (s *Server) Handler() http.Handler {
 			Model    *model.ModelRef `json:"model,omitempty"`
 			// MaxContextTokens is the client's context budget for local models (see ActiveModels).
 			MaxContextTokens int `json:"max_context_tokens,omitempty"`
+			// ModeID selects a mode preset of GET /api/ai/prompts.
+			ModeID string `json:"mode_id,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
 			return
 		}
 		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
-			assistant.AskOptions{ContextTokens: req.MaxContextTokens}, nil, nil)
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID}, nil, nil)
 		if err != nil {
 			respondAskError(w, err)
 			return
@@ -201,10 +205,21 @@ func (s *Server) Handler() http.Handler {
 			Model    *model.ModelRef `json:"model,omitempty"`
 			// MaxContextTokens is the client's context budget for local models (see ActiveModels).
 			MaxContextTokens int `json:"max_context_tokens,omitempty"`
+			// ModeID selects a mode preset of GET /api/ai/prompts.
+			ModeID string `json:"mode_id,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
 			return
+		}
+		// Reject an unknown mode with 400 before the event stream starts.
+		if req.ModeID != "" {
+			if presets, err := s.assistant.Presets(); err == nil {
+				if _, ok := presets.Mode(req.ModeID); !ok {
+					respondAskError(w, &assistant.ErrUnknownMode{ID: req.ModeID})
+					return
+				}
+			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -224,7 +239,7 @@ func (s *Server) Handler() http.Handler {
 		}
 
 		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
-			assistant.AskOptions{ContextTokens: req.MaxContextTokens}, func(token string) {
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID}, func(token string) {
 				if token != "" {
 					writeEvent(map[string]interface{}{"type": "token", "token": token})
 				}
@@ -268,6 +283,19 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		respondJSON(w, res, nil)
+	})
+
+	// The prompt collection is read on every request, so edits apply without a restart.
+	r.Get("/api/ai/prompts", func(w http.ResponseWriter, r *http.Request) {
+		if s.assistant == nil {
+			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
+			return
+		}
+		presets, err := s.assistant.Presets()
+		if err == nil && presets.Presets == nil {
+			presets.Presets = []prompt.Preset{}
+		}
+		respondJSON(w, presets, err)
 	})
 
 	r.Get("/api/ai/models", func(w http.ResponseWriter, r *http.Request) {

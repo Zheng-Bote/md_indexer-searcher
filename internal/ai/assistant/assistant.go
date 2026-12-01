@@ -65,6 +65,9 @@ type Assistant struct {
 	defaultRef   *model.ModelRef
 	// sources attaches the original source file of cited documents; set by WithSourceLookup.
 	sources SourceLookup
+	// promptsPath is the prompt collection file; defaultMode is applied when a request names no mode.
+	promptsPath string
+	defaultMode string
 	// reasoningModels remembers "provider/model" keys of models that emitted reasoning although
 	// thinking is disabled; their streams are withheld until the reasoning ends.
 	reasoningModels sync.Map
@@ -195,6 +198,54 @@ type AskOptions struct {
 	// ContextTokens is the context budget the client chose for a local model (e.g. from host
 	// hardware). It is ignored for cloud models and when max_context_tokens is configured explicitly.
 	ContextTokens int
+	// ModeID selects a mode preset of the prompt collection; empty uses the default mode, if any.
+	ModeID string
+}
+
+// ErrUnknownMode is returned when a requested mode is not a mode preset of the prompt collection.
+type ErrUnknownMode struct{ ID string }
+
+func (e *ErrUnknownMode) Error() string {
+	return fmt.Sprintf("unknown prompt mode %q", e.ID)
+}
+
+// Presets loads the prompt collection; it is called per request so that edits apply immediately.
+func (a *Assistant) Presets() (*prompt.Collection, error) {
+	if a.promptsPath == "" {
+		return &prompt.Collection{}, nil
+	}
+	return prompt.LoadPresets(a.promptsPath)
+}
+
+// WithPrompts reads mode presets from the prompt collection at path (see config.PromptsPath).
+func (a *Assistant) WithPrompts(path string) *Assistant {
+	a.promptsPath = path
+	return a
+}
+
+// WithDefaultMode applies the mode preset id to requests without a mode (e.g. md-ai --mode).
+func (a *Assistant) WithDefaultMode(id string) *Assistant {
+	a.defaultMode = id
+	return a
+}
+
+// modeInstructions returns the system prompt addition of the requested or default mode.
+func (a *Assistant) modeInstructions(id string) (string, error) {
+	if id == "" {
+		id = a.defaultMode
+	}
+	if id == "" {
+		return "", nil
+	}
+	presets, err := a.Presets()
+	if err != nil {
+		return "", err
+	}
+	mode, ok := presets.Mode(id)
+	if !ok {
+		return "", &ErrUnknownMode{ID: id}
+	}
+	return mode.SystemAppend, nil
 }
 
 // minRequestContextTokens and maxRequestContextTokens bound a client-chosen context budget.
@@ -306,6 +357,10 @@ func (a *Assistant) ask(
 	if err != nil {
 		return nil, err
 	}
+	modeText, err := a.modeInstructions(opts.ModeID)
+	if err != nil {
+		return nil, err
+	}
 	if opts.ContextTokens > 0 && tgt.locality == model.LocalityLocal && !a.cfg.MaxContextTokensConfigured {
 		tgt.builder = contextbuilder.NewContextBuilder(min(max(opts.ContextTokens, minRequestContextTokens), maxRequestContextTokens))
 	}
@@ -345,7 +400,7 @@ func (a *Assistant) ask(
 	}
 
 	// 5. Construct prompts
-	sysPrompt, userPrompt := prompt.BuildPrompt(fullQuestion, formattedContext, intent)
+	sysPrompt, userPrompt := prompt.BuildPromptWithMode(fullQuestion, formattedContext, intent, modeText)
 
 	// 6. Generate answer via LLM Provider
 	req := &model.GenerateRequest{

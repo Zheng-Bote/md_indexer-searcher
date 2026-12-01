@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+#
+# Example prompt collection for md-ai, md-api and the desktop app.
+# Copy to ~/.config/md-indexer/prompts.yaml (or set prompts_file in ai.yaml / --prompts-file).
+# md-api reads the file on every request, so edits apply without a restart.
+#
+# Two kinds of presets:
+#   kind: mode      - instructions appended to the system prompt (answer style or role).
+#                     They never replace the grounding rules: answers stay based on your notes,
+#                     with [Doc: ...] citations, in the language of the question.
+#   kind: template  - a question with {{placeholders}}; the app asks for each var and fills it in.
+#                     Every placeholder must be listed in vars, and every var must be used.
+# ids: lowercase letters, digits, '-' and '_'.
+
+prompts:
+  # --- Modes -------------------------------------------------------------------------------------
+  - id: adr-review
+    label: "ADR kritisch prüfen"
+    description: "Begründung, Alternativen und Konsequenzen einer Entscheidung bewerten"
+    kind: mode
+    system_append: |
+      The user is asking about Architecture Decision Records (ADRs). Highlight the rationale and
+      consequences, name alternatives that are missing in the notes, and point out risks.
+
+  - id: impact
+    label: "Impact-Analyse"
+    description: "Abhängigkeiten und betroffene Komponenten hervorheben"
+    kind: mode
+    system_append: |
+      The user is asking about architectural impact. Highlight dependencies and downstream
+      components, and list them explicitly.
+
+  - id: knowledge-gaps
+    label: "Wissenslücken finden"
+    description: "Fehlende Dokumentation und unverknüpfte Komponenten benennen"
+    kind: mode
+    system_append: |
+      The user is looking for knowledge gaps. Identify missing documentation or unlinked
+      components instead of answering the question in detail.
+
+  - id: table
+    label: "Antwort als Tabelle"
+    kind: mode
+    system_append: |
+      Structure the answer as a Markdown table where it fits (e.g. comparisons). Keep the
+      [Doc: ...] citations in the table cells or directly below the table.
+
+  - id: short
+    label: "Kurz und knapp"
+    kind: mode
+    system_append: |
+      Answer in at most five sentences or bullet points.
+
+  # --- Question templates ------------------------------------------------------------------------
+  - id: depends-on
+    label: "Was hängt ab von …?"
+    kind: template
+    template: "Welche Komponenten und Dokumente hängen von {{topic}} ab?"
+    vars: [topic]
+
+  - id: compare
+    label: "Vergleich"
+    kind: template
+    template: "Was unterscheidet {{a}} und {{b}}, und wann nehme ich was?"
+    vars: [a, b]
+
+  - id: summary
+    label: "Zusammenfassung"
+    kind: template
+    template: "Fasse zusammen, was meine Notizen über {{topic}} sagen."
+    vars: [topic]

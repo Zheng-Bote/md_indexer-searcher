@@ -51,6 +51,10 @@ type Config struct {
 	ClaudeEffort          string            `json:"claude_effort" yaml:"claude_effort"`
 	ClaudeEffortByModel   map[string]string `json:"claude_effort_by_model" yaml:"claude_effort_by_model"`
 
+	// PromptsFile is the prompt collection (modes and question templates); empty uses
+	// ~/.config/md-indexer/prompts.yaml. A missing file means no presets.
+	PromptsFile string `json:"prompts_file" yaml:"prompts_file"`
+
 	// Pricing maps cloud model names to their prices; answers of listed models report an estimated cost.
 	Pricing map[string]ModelPrice `json:"pricing" yaml:"pricing"`
 }
@@ -297,6 +301,18 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("retriever must be %q or %q, got %q", RetrieverHybrid, RetrieverClassic, c.Retriever)
 	}
 	return nil
+}
+
+// PromptsPath returns the prompt collection file: PromptsFile, or ~/.config/md-indexer/prompts.yaml.
+func (c *Config) PromptsPath() string {
+	if c.PromptsFile != "" {
+		return c.PromptsFile
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".config", "md-indexer", "prompts.yaml")
 }
 
 // PriceFor returns the configured price of model; the currency defaults to USD.
