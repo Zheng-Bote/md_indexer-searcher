@@ -243,7 +243,14 @@ func TestOllamaProvider_ListModelsCapabilities(t *testing.T) {
 				http.Error(w, "boom", http.StatusInternalServerError)
 				return
 			}
-			fmt.Fprintf(w, `{"capabilities":%s}`, caps)
+			info := map[string]string{
+				"qwen3:14b":   `{"qwen3.context_length":40960,"general.architecture":"qwen3"}`,
+				"dual:latest": `{"qwen3moe.context_length":262144,"qwen3moe.expert_count":128,"qwen3moe.expert_used_count":8}`,
+			}[req.Model]
+			if info == "" {
+				info = "{}"
+			}
+			fmt.Fprintf(w, `{"capabilities":%s,"model_info":%s}`, caps, info)
 		}
 	}))
 	defer srv.Close()
@@ -275,13 +282,26 @@ func TestOllamaProvider_ListModelsCapabilities(t *testing.T) {
 	if shown["gemma4:cloud"] != 0 {
 		t.Error(":cloud models must not be queried")
 	}
+	models, _ := p.ListModels(context.Background())
+	for _, m := range models {
+		switch m.Name {
+		case "qwen3:14b":
+			if m.ContextLength != 40960 || m.ExpertCount != 0 {
+				t.Errorf("qwen3:14b details: %+v", m)
+			}
+		case "dual:latest":
+			if m.ContextLength != 262144 || m.ExpertCount != 128 || m.ExpertUsedCount != 8 {
+				t.Errorf("MoE details: %+v", m)
+			}
+		}
+	}
 
 	kinds()
 	mu.Lock()
 	digest = "d2"
 	mu.Unlock()
 	kinds()
-	if shown["qwen3:14b"] != 1 || shown["snowflake-arctic:latest"] != 2 || shown["broken:latest"] != 3 {
+	if shown["qwen3:14b"] != 1 || shown["snowflake-arctic:latest"] != 2 || shown["broken:latest"] != 4 { // 4 listings: failures are retried each time
 		t.Errorf("expected cached lookups (once per name and digest, failures retried), got %v", shown)
 	}
 }

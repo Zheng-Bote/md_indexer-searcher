@@ -7,6 +7,7 @@ import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ModelInfo, ModelRef } from '../core/api.types';
 import { EMPTY_SETTINGS } from '../core/settings.service';
 import { AskPanel, describeError } from './ask-panel';
+import { ContextBudget } from './model-options';
 import { WorkspaceService } from './workspace.service';
 
 const answer = (text: string): Answer => ({
@@ -26,6 +27,7 @@ describe('AskPanel', () => {
   let consent: ReturnType<typeof signal<ReadonlySet<string>>>;
   let answerBlocked: ReturnType<typeof signal<boolean>>;
   let refreshModels: ReturnType<typeof vi.fn>;
+  let budget: ReturnType<typeof signal<ContextBudget | null>>;
   const models = signal<ModelInfo[]>([
     { name: 'qwen3:14b', size: 1, provider: 'ollama', locality: 'local', kind: 'generation' },
     {
@@ -43,6 +45,7 @@ describe('AskPanel', () => {
     answerModel = signal<ModelRef | null>(null);
     consent = signal<ReadonlySet<string>>(new Set());
     answerBlocked = signal(false);
+    budget = signal<ContextBudget | null>(null);
     refreshModels = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -67,6 +70,7 @@ describe('AskPanel', () => {
             refreshModels,
             models,
             settings: () => ({ ...EMPTY_SETTINGS, answerModel: answerModel() }),
+            contextBudget: budget,
             cloudConsent: consent,
             grantCloudConsent: (p: string) => consent.update((c) => new Set(c).add(p)),
           },
@@ -198,6 +202,21 @@ describe('AskPanel', () => {
     );
     expect(el.textContent).toContain('Lokal');
     expect(refreshModels).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends only an automatic context budget with the question', async () => {
+    answerModel.set({ provider: 'ollama', name: 'qwen3:14b' });
+    ask.mockResolvedValue(answer('lokal'));
+
+    budget.set({ tokens: 7000, source: 'auto' });
+    await submit('Frage 1');
+    await settle();
+    budget.set({ tokens: 8000, source: 'config' });
+    await submit('Frage 2');
+    await settle();
+
+    expect(ask.mock.calls[0][2].maxContextTokens).toBe(7000);
+    expect(ask.mock.calls[1][2].maxContextTokens).toBeUndefined();
   });
 
   it('streams tokens live and cancels an in-flight question when Abbrechen is clicked', async () => {

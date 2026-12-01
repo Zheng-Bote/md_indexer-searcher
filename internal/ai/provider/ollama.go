@@ -28,9 +28,17 @@ type OllamaProvider struct {
 	// useChat selects /api/chat instead of /api/generate; Ollama Cloud documents only /api/chat.
 	useChat bool
 
-	// caps caches the capabilities reported by /api/show per "name@digest".
-	capsMu sync.Mutex
-	caps   map[string][]string
+	// shows caches what /api/show reports per "name@digest".
+	showMu sync.Mutex
+	shows  map[string]*showInfo
+}
+
+// showInfo is the part of /api/show that model listings use.
+type showInfo struct {
+	capabilities    []string
+	contextLength   int
+	expertCount     int
+	expertUsedCount int
 }
 
 const (
@@ -213,25 +221,32 @@ func (p *OllamaProvider) ListModels(ctx context.Context) ([]model.ModelInfo, err
 		return nil, fmt.Errorf("failed to decode ollama tags response: %w", err)
 	}
 
-	caps := p.listCapabilities(ctx, tags)
+	shows := p.listShows(ctx, tags)
 	// Loaded marks are informational; a failing /api/ps leaves them unset.
 	loaded, _ := p.loadedModels(ctx)
 	models := make([]model.ModelInfo, 0, len(tags.Models))
 	for i, m := range tags.Models {
 		families := append([]string{m.Details.Family}, m.Details.Families...)
-		kind := kindOf(caps[i])
+		var show showInfo
+		if shows[i] != nil {
+			show = *shows[i]
+		}
+		kind := kindOf(show.capabilities)
 		if kind == "" {
 			kind = ModelKind(m.Name, families)
 		}
 		models = append(models, model.ModelInfo{
-			Name:          m.Name,
-			Size:          m.Size,
-			Family:        m.Details.Family,
-			Provider:      p.name,
-			ProviderName:  "Ollama",
-			Kind:          kind,
-			Locality:      p.locality(m.Name),
-			ParameterSize: m.Details.ParameterSize,
+			Name:            m.Name,
+			Size:            m.Size,
+			Family:          m.Details.Family,
+			Provider:        p.name,
+			ProviderName:    "Ollama",
+			Kind:            kind,
+			Locality:        p.locality(m.Name),
+			ParameterSize:   m.Details.ParameterSize,
+			ContextLength:   show.contextLength,
+			ExpertCount:     show.expertCount,
+			ExpertUsedCount: show.expertUsedCount,
 		})
 		info := &models[len(models)-1]
 		info.Loaded = loaded[m.Name] && info.Locality == model.LocalityLocal
@@ -239,10 +254,10 @@ func (p *OllamaProvider) ListModels(ctx context.Context) ([]model.ModelInfo, err
 	return models, nil
 }
 
-// listCapabilities returns the capabilities of each listed model (nil if unknown), querying
-// /api/show for uncached models with bounded concurrency. ":cloud" models are not queried.
-func (p *OllamaProvider) listCapabilities(ctx context.Context, tags ollamaTagsResponse) [][]string {
-	caps := make([][]string, len(tags.Models))
+// listShows returns the /api/show details of each listed model (nil if unknown), querying uncached
+// models with bounded concurrency. ":cloud" models are not queried.
+func (p *OllamaProvider) listShows(ctx context.Context, tags ollamaTagsResponse) []*showInfo {
+	shows := make([]*showInfo, len(tags.Models))
 	sem := make(chan struct{}, showConcurrency)
 	var wg sync.WaitGroup
 	for i, m := range tags.Models {
@@ -254,20 +269,20 @@ func (p *OllamaProvider) listCapabilities(ctx context.Context, tags ollamaTagsRe
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			caps[i] = p.capabilities(ctx, m.Name, m.Digest)
+			shows[i] = p.show(ctx, m.Name, m.Digest)
 		}()
 	}
 	wg.Wait()
-	return caps
+	return shows
 }
 
-// capabilities returns the cached or freshly reported capabilities of a model; nil if /api/show
-// fails or reports none (older Ollama). Only non-empty results are cached.
-func (p *OllamaProvider) capabilities(ctx context.Context, name, digest string) []string {
+// show returns the cached or freshly reported /api/show details of a model; nil if /api/show fails
+// or reports no capabilities (older Ollama). Only results with capabilities are cached.
+func (p *OllamaProvider) show(ctx context.Context, name, digest string) *showInfo {
 	key := name + "@" + digest
-	p.capsMu.Lock()
-	cached, ok := p.caps[key]
-	p.capsMu.Unlock()
+	p.showMu.Lock()
+	cached, ok := p.shows[key]
+	p.showMu.Unlock()
 	if ok {
 		return cached
 	}
@@ -289,19 +304,36 @@ func (p *OllamaProvider) capabilities(ctx context.Context, name, digest string) 
 		return nil
 	}
 	var show struct {
-		Capabilities []string `json:"capabilities"`
+		Capabilities []string                   `json:"capabilities"`
+		ModelInfo    map[string]json.RawMessage `json:"model_info"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&show); err != nil || len(show.Capabilities) == 0 {
 		return nil
 	}
-
-	p.capsMu.Lock()
-	if p.caps == nil {
-		p.caps = make(map[string][]string)
+	info := &showInfo{capabilities: show.Capabilities}
+	// model_info keys are prefixed with the architecture, e.g. "qwen3moe.context_length".
+	for k, raw := range show.ModelInfo {
+		var n int
+		if json.Unmarshal(raw, &n) != nil {
+			continue
+		}
+		switch k[strings.LastIndex(k, ".")+1:] {
+		case "context_length":
+			info.contextLength = n
+		case "expert_count":
+			info.expertCount = n
+		case "expert_used_count":
+			info.expertUsedCount = n
+		}
 	}
-	p.caps[key] = show.Capabilities
-	p.capsMu.Unlock()
-	return show.Capabilities
+
+	p.showMu.Lock()
+	if p.shows == nil {
+		p.shows = make(map[string]*showInfo)
+	}
+	p.shows[key] = info
+	p.showMu.Unlock()
+	return info
 }
 
 // kindOf maps Ollama capabilities to a model kind; "" if they say neither.

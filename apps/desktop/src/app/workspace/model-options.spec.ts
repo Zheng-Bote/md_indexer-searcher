@@ -5,6 +5,7 @@ import { ModelInfo, ModelsResponse } from '../core/api.types';
 import { AppSettings, migrateSettings } from '../core/settings.service';
 import {
   answerModelGroups,
+  contextBudget,
   checkSelection,
   embeddingModels,
   modelKey,
@@ -270,5 +271,65 @@ describe('model options', () => {
       });
       expect(recLow?.embedding?.name).toBe('nomic-embed-text:latest');
     });
+  });
+});
+
+describe('contextBudget', () => {
+  const mac32 = { totalMemoryGb: 32, cpuCores: 10, arch: 'aarch64', os: 'macos' };
+  const mac16 = { ...mac32, totalMemoryGb: 16 };
+  const linux = { totalMemoryGb: 62, cpuCores: 16, arch: 'x86_64', os: 'linux' };
+  const active = {
+    model: 'qwen3:14b',
+    embedding_model: 'bge-m3',
+    max_context_tokens: 4000,
+    max_tokens: 2048,
+  };
+  const qwen14: ModelInfo = {
+    name: 'qwen3:14b',
+    size: 0,
+    parameter_size: '14.8B',
+    context_length: 40960,
+  };
+  const gemma12: ModelInfo = { name: 'gemma4:12b', size: 0, parameter_size: '12.4B' };
+  const moe: ModelInfo = {
+    name: 'qwen3:30b-a3b-instruct-2507-q4_K_M',
+    size: 0,
+    parameter_size: '30.5B',
+    expert_count: 128,
+    expert_used_count: 8,
+  };
+
+  it('matches the M1 Max measurements (prefill ~45 s)', () => {
+    expect(contextBudget(qwen14, mac32, active)).toEqual({ tokens: 7000, source: 'auto' });
+    expect(contextBudget(gemma12, mac32, active)).toEqual({ tokens: 9000, source: 'auto' });
+    expect(contextBudget(moe, mac32, active)).toEqual({ tokens: 16000, source: 'auto' });
+  });
+
+  it('is conservative on CPU-only hosts and Apple Silicon with little RAM', () => {
+    expect(contextBudget(qwen14, linux, active)).toEqual({ tokens: 2000, source: 'auto' });
+    expect(contextBudget(moe, mac16, active)).toEqual({ tokens: 12000, source: 'auto' });
+  });
+
+  it('keeps a budget fixed in ai.yaml and the cloud budget', () => {
+    const fixed = { ...active, max_context_tokens: 8000, max_context_tokens_configured: true };
+    expect(contextBudget(qwen14, mac32, fixed)).toEqual({ tokens: 8000, source: 'config' });
+    const cloud: ModelInfo = {
+      name: 'claude-opus-5-5',
+      size: 0,
+      locality: 'cloud',
+      provider: 'claude',
+    };
+    expect(contextBudget(cloud, mac32, { ...active, cloud_max_context_tokens: 16000 })).toEqual({
+      tokens: 16000,
+      source: 'cloud',
+    });
+  });
+
+  it('respects the model context window and falls back without data', () => {
+    const small: ModelInfo = { name: 'tiny:1b', size: 0, parameter_size: '1B', context_length: 8192 };
+    expect(contextBudget(small, mac32, active)).toEqual({ tokens: 8192 - 2048 - 1000, source: 'auto' });
+    expect(contextBudget(undefined, mac32, active)).toEqual({ tokens: 4000, source: 'default' });
+    expect(contextBudget(qwen14, null, active)).toEqual({ tokens: 4000, source: 'default' });
+    expect(contextBudget(qwen14, mac32, null)).toBeNull();
   });
 });

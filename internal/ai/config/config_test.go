@@ -5,6 +5,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -185,5 +186,28 @@ func TestConfig_Pricing(t *testing.T) {
 	c.Pricing["bad"] = ModelPrice{Currency: "Euro"}
 	if err := c.Validate(); err == nil {
 		t.Error("expected error for invalid currency")
+	}
+}
+
+func TestConfig_MaxContextTokensConfigured(t *testing.T) {
+	dir := t.TempDir()
+	with := filepath.Join(dir, "with.yaml")
+	without := filepath.Join(dir, "without.yaml")
+	os.WriteFile(with, []byte("max_context_tokens: 8000\n"), 0o600)
+	os.WriteFile(without, []byte("model: qwen3:14b\n"), 0o600)
+
+	c := DefaultConfig()
+	if err := c.LoadFromFile(without); err != nil || c.MaxContextTokensConfigured {
+		t.Errorf("file without the key must not mark the budget as configured: %v %v", c.MaxContextTokensConfigured, err)
+	}
+	if err := c.LoadFromFile(with); err != nil || !c.MaxContextTokensConfigured || c.MaxContextTokens != 8000 {
+		t.Errorf("file with the key: configured=%v tokens=%d err=%v", c.MaxContextTokensConfigured, c.MaxContextTokens, err)
+	}
+
+	c = DefaultConfig()
+	t.Setenv("MD_AI_MAX_CONTEXT_TOKENS", "6000")
+	c.LoadFromEnv()
+	if !c.MaxContextTokensConfigured || c.MaxContextTokens != 6000 {
+		t.Errorf("env: configured=%v tokens=%d", c.MaxContextTokensConfigured, c.MaxContextTokens)
 	}
 }

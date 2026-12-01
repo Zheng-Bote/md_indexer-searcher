@@ -49,6 +49,7 @@ describe('ModelSelector', () => {
             }),
             ready: signal(true),
             canListModels: signal(true),
+            contextBudget: signal({ tokens: 7000, source: 'auto' }),
             systemInfo: signal({ totalMemoryGb: 32, cpuCores: 8, arch: 'aarch64', os: 'macos' }),
             refreshing: signal(false),
             answerNotice: signal(null),
@@ -63,6 +64,15 @@ describe('ModelSelector', () => {
         },
       ],
     });
+  });
+
+  it('shows the context budget of the selected answer model', () => {
+    const fixture = TestBed.createComponent(ModelSelector);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="context-budget"]')?.textContent?.trim()).toBe(
+      'Kontext-Budget: 7.000 Tokens (automatisch für dieses System)',
+    );
   });
 
   it('tests the selected answer model and displays latency in ms', async () => {

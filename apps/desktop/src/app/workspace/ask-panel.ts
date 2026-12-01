@@ -11,7 +11,7 @@ import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
-import { providerLabel } from './model-options';
+import { ContextBudget, providerLabel } from './model-options';
 import { WorkspaceService } from './workspace.service';
 
 @Component({
@@ -240,6 +240,7 @@ export class AskPanel {
           signal: controller.signal,
           onToken: (token: string) => this.streamingText.update((prev) => prev + token),
           onReset: () => this.streamingText.set(''),
+          maxContextTokens: automaticBudget(this.workspace.contextBudget()),
         },
       );
       if (controller.signal.aborted) {
@@ -279,6 +280,11 @@ const ERROR_LABELS: Record<ProviderErrorKind, string> = {
 };
 
 /** Turns provider failures into a specific message; the raw md-api error stays as detail. */
+/** The budget to send with a question: only an automatic one; md-api keeps fixed or cloud budgets. */
+export function automaticBudget(budget: ContextBudget | null): number | undefined {
+  return budget?.source === 'auto' ? budget.tokens : undefined;
+}
+
 export function describeError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
   if (err instanceof ApiError && err.kind) {

@@ -12,6 +12,7 @@ import { ModelRef, ModelTestResult } from '../core/api.types';
 import { describeError } from './ask-panel';
 import {
   answerModelGroups,
+  ContextBudget,
   embeddingModels,
   modelKey,
   modelLabel,
@@ -50,6 +51,9 @@ const NO_EMBEDDING = '';
           <p class="text-muted-foreground text-xs">
             Cloud-Modell: Auszüge aus dem Vault werden an den Anbieter gesendet.
           </p>
+        }
+        @if (budgetText(); as budget) {
+          <p class="text-muted-foreground text-xs" data-testid="context-budget">{{ budget }}</p>
         }
         @if (workspace.answerNotice(); as notice) {
           <p class="text-destructive text-xs" role="status">{{ notice }}</p>
@@ -203,6 +207,7 @@ export class ModelSelector {
   protected readonly testError = signal<string | null>(null);
 
   protected readonly answerGroups = computed(() => answerModelGroups(this.workspace.models()));
+  protected readonly budgetText = computed(() => describeBudget(this.workspace.contextBudget()));
   protected readonly embeddingOptions = computed(() => embeddingModels(this.workspace.models()));
   protected readonly recommendation = computed(() =>
     recommendModels(this.workspace.models(), this.workspace.systemInfo()),
@@ -292,4 +297,18 @@ export class ModelSelector {
       toast.error('Einstellung konnte nicht übernommen werden', { description: String(err) }),
     );
   }
+}
+
+/** Describes the context budget below the answer model selector. */
+export function describeBudget(budget: ContextBudget | null): string | null {
+  if (!budget) {
+    return null;
+  }
+  const origin = {
+    auto: 'automatisch für dieses System',
+    config: 'fest aus ai.yaml',
+    cloud: 'Cloud-Budget',
+    default: 'Standard',
+  }[budget.source];
+  return `Kontext-Budget: ${budget.tokens.toLocaleString('de-DE')} Tokens (${origin})`;
 }

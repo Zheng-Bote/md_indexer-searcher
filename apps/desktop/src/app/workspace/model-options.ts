@@ -294,3 +294,72 @@ export function recommendModels(
   }
   return { memoryGb, localAnswer, cloudAnswer, embedding };
 }
+
+/** Wait before the first answer token that the automatic context budget aims for. */
+const TARGET_PREFILL_SECONDS = 45;
+/**
+ * Prefill throughput (tokens/s) times effective billions of parameters, measured with
+ * docs/benchmarks/context-budget.md: qwen3:14b prefills ~170 tok/s on an Apple M1 Max and ~42 tok/s
+ * on a CPU-only machine.
+ */
+const PREFILL_RATE_APPLE_SILICON = 2500;
+const PREFILL_RATE_CPU = 620;
+/**
+ * Mixture-of-experts models run only their active experts per token, plus shared layers; the factor
+ * calibrates "total × used / count" to the measured speed of qwen3:30b-a3b (~460 tok/s on M1 Max).
+ */
+const MOE_ACTIVE_FACTOR = 3;
+const MIN_AUTO_BUDGET = 2000;
+/** Prefill slows down with longer prompts; above 16k tokens the 45 s target is no longer met. */
+const MAX_AUTO_BUDGET = 16000;
+/** Apple Silicon with less RAM keeps less room for the KV cache next to the model. */
+const MAX_AUTO_BUDGET_SMALL_RAM = 12000;
+
+/** Context budget for the selected answer model and where it comes from. */
+export interface ContextBudget {
+  tokens: number;
+  /** auto: computed here; config: fixed in ai.yaml; cloud: cloud budget; default: md-api default. */
+  source: 'auto' | 'config' | 'cloud' | 'default';
+}
+
+/**
+ * Context budget for an answer model: cloud models keep md-api's cloud budget, an explicitly
+ * configured local budget wins, otherwise the budget follows from the host and the model so that
+ * reading the prompt takes about TARGET_PREFILL_SECONDS.
+ */
+export function contextBudget(
+  model: ModelInfo | undefined,
+  systemInfo: SystemInfo | null,
+  active: ModelsResponse['active'] | null,
+): ContextBudget | null {
+  if (!active) {
+    return null;
+  }
+  const capToModel = (tokens: number): number => {
+    const reserve = (active.max_tokens ?? 2048) + 1000;
+    return model?.context_length && model.context_length > reserve
+      ? Math.min(tokens, model.context_length - reserve)
+      : tokens;
+  };
+  if (model?.locality === 'cloud') {
+    return { tokens: capToModel(active.cloud_max_context_tokens ?? 16000), source: 'cloud' };
+  }
+  const configured = active.max_context_tokens ?? 4000;
+  if (active.max_context_tokens_configured) {
+    return { tokens: configured, source: 'config' };
+  }
+  let billions = parameterCount(model?.parameter_size) / 1e9;
+  if (model?.expert_count && model.expert_used_count) {
+    billions *= (model.expert_used_count / model.expert_count) * MOE_ACTIVE_FACTOR;
+  }
+  if (!systemInfo || billions <= 0) {
+    return { tokens: configured, source: 'default' };
+  }
+  const appleSilicon = systemInfo.os === 'macos' && systemInfo.arch === 'aarch64';
+  const tokensPerSecond = (appleSilicon ? PREFILL_RATE_APPLE_SILICON : PREFILL_RATE_CPU) / billions;
+  let tokens = Math.floor((tokensPerSecond * TARGET_PREFILL_SECONDS) / 1000) * 1000;
+  const max =
+    appleSilicon && systemInfo.totalMemoryGb < 24 ? MAX_AUTO_BUDGET_SMALL_RAM : MAX_AUTO_BUDGET;
+  tokens = Math.min(Math.max(tokens, MIN_AUTO_BUDGET), max);
+  return { tokens: capToModel(tokens), source: 'auto' };
+}

@@ -3,10 +3,10 @@
 
 import { computed, effect, inject, Service, signal, untracked } from '@angular/core';
 import { ApiClient } from '../core/api-client.service';
-import { ModelInfo, ModelRef, VaultStats } from '../core/api.types';
+import { ModelInfo, ModelRef, ModelsResponse, VaultStats } from '../core/api.types';
 import { BackendService } from '../core/backend.service';
 import { AppSettings, EMPTY_SETTINGS, SettingsService } from '../core/settings.service';
-import { checkSelection } from './model-options';
+import { checkSelection, contextBudget, sameModel } from './model-options';
 
 /**
  * Keeps the selected vault and models, persists them, and restarts the backend when the vault,
@@ -21,6 +21,7 @@ export class WorkspaceService {
 
   private readonly _settings = signal<AppSettings>(EMPTY_SETTINGS);
   private readonly _models = signal<ModelInfo[]>([]);
+  private readonly _active = signal<ModelsResponse['active'] | null>(null);
   private readonly _modelsError = signal<string | null>(null);
   private readonly _localError = signal<string | null>(null);
   private readonly _refreshing = signal(false);
@@ -49,6 +50,21 @@ export class WorkspaceService {
   readonly status = this.backend.status;
   readonly version = this.backend.version;
   readonly systemInfo = this.backend.systemInfo;
+  /**
+   * Context budget of the selected answer model: computed from host and model unless fixed in
+   * ai.yaml; sent with every question when it is automatic.
+   */
+  readonly contextBudget = computed(() => {
+    const active = this._active();
+    const ref =
+      this._settings().answerModel ?? (active ? { provider: 'ollama', name: active.model } : null);
+    const model = ref
+      ? this._models().find(
+          (m) => (m.provider ?? 'ollama') === ref.provider && sameModel(m.name, ref.name),
+        )
+      : undefined;
+    return contextBudget(model, this.systemInfo(), active);
+  });
   readonly ready = computed(() => this.status().state === 'ready');
   readonly unindexed = computed(() => this.status().state === 'unindexed');
   readonly canListModels = computed(() => this.backend.apiBaseUrl() !== null);
@@ -175,6 +191,7 @@ export class WorkspaceService {
     try {
       const response = await this.api.listModels();
       this._models.set(response.models);
+      this._active.set(response.active ?? null);
       this._modelsError.set(null);
       this._localError.set(response.local_error ?? null);
       const current = this._settings();

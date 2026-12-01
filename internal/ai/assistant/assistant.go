@@ -173,7 +173,7 @@ func (a *Assistant) Ask(ctx context.Context, question string, session *conversat
 
 // AskModel answers with the referenced model; nil uses the configured default model.
 func (a *Assistant) AskModel(ctx context.Context, question string, session *conversation.Session, ref *model.ModelRef) (*model.Answer, error) {
-	return a.ask(ctx, question, session, ref, nil, nil, nil)
+	return a.ask(ctx, question, session, ref, AskOptions{}, nil, nil, nil)
 }
 
 // AskModelStream answers with the referenced model while streaming generated tokens via onToken.
@@ -187,7 +187,33 @@ func (a *Assistant) AskModelStream(
 	onToken func(token string),
 	onReset func(),
 ) (*model.Answer, error) {
-	return a.ask(ctx, question, session, ref, nil, onToken, onReset)
+	return a.ask(ctx, question, session, ref, AskOptions{}, nil, onToken, onReset)
+}
+
+// AskOptions are per-request settings of AskModelWith.
+type AskOptions struct {
+	// ContextTokens is the context budget the client chose for a local model (e.g. from host
+	// hardware). It is ignored for cloud models and when max_context_tokens is configured explicitly.
+	ContextTokens int
+}
+
+// minRequestContextTokens and maxRequestContextTokens bound a client-chosen context budget.
+const (
+	minRequestContextTokens = 1000
+	maxRequestContextTokens = 262144
+)
+
+// AskModelWith answers like AskModelStream with per-request options; onToken and onReset may be nil.
+func (a *Assistant) AskModelWith(
+	ctx context.Context,
+	question string,
+	session *conversation.Session,
+	ref *model.ModelRef,
+	opts AskOptions,
+	onToken func(token string),
+	onReset func(),
+) (*model.Answer, error) {
+	return a.ask(ctx, question, session, ref, opts, nil, onToken, onReset)
 }
 
 // TestModel sends a minimal ping prompt without vault context to the referenced model (or default
@@ -230,7 +256,7 @@ func (a *Assistant) AskStream(
 	onToken func(token string),
 	onReset func(),
 ) (*model.Answer, error) {
-	return a.ask(ctx, question, session, nil, onPlan, onToken, onReset)
+	return a.ask(ctx, question, session, nil, AskOptions{}, onPlan, onToken, onReset)
 }
 
 // target describes which provider answers and with which budgets.
@@ -271,6 +297,7 @@ func (a *Assistant) ask(
 	question string,
 	session *conversation.Session,
 	ref *model.ModelRef,
+	opts AskOptions,
 	onPlan func(plan *model.RetrievalPlanInfo, blocks int),
 	onToken func(token string),
 	onReset func(),
@@ -278,6 +305,9 @@ func (a *Assistant) ask(
 	tgt, err := a.resolve(ref)
 	if err != nil {
 		return nil, err
+	}
+	if opts.ContextTokens > 0 && tgt.locality == model.LocalityLocal && !a.cfg.MaxContextTokensConfigured {
+		tgt.builder = contextbuilder.NewContextBuilder(min(max(opts.ContextTokens, minRequestContextTokens), maxRequestContextTokens))
 	}
 
 	// 1. Classify intent (for follow-up turns in a session, enrich retrieval query with prior user question)

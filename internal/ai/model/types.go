@@ -159,6 +159,12 @@ type ModelInfo struct {
 	ParameterSize string `json:"parameter_size,omitempty"`
 	// Loaded reports that a local model is currently held in memory by the daemon.
 	Loaded bool `json:"loaded,omitempty"`
+	// ContextLength is the model's maximum context window in tokens, if the provider reports it.
+	ContextLength int `json:"context_length,omitempty"`
+	// ExpertCount and ExpertUsedCount describe mixture-of-experts models (experts per layer and
+	// experts active per token); both are 0 for dense models.
+	ExpertCount     int `json:"expert_count,omitempty"`
+	ExpertUsedCount int `json:"expert_used_count,omitempty"`
 }
 
 // ModelRef selects a model of a provider for one request.

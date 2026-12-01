@@ -229,6 +229,13 @@ paths:
                     name:
                       type: string
                       example: "claude-opus-5-5"
+                max_context_tokens:
+                  type: integer
+                  description: >
+                    Context budget chosen by the client for a local model (the desktop app computes it from
+                    host hardware and model). Clamped to 1000-262144; ignored for cloud models and when
+                    `max_context_tokens` is configured explicitly. Also accepted by `/api/ai/ask/stream`.
+                  example: 7000
       responses:
         '200':
           description: Grounded answer with citations and detected knowledge gaps
@@ -496,6 +503,18 @@ components:
                     type: boolean
                     description: Local model currently held in memory by Ollama (`/api/ps`); omitted when false.
                     example: true
+                  context_length:
+                    type: integer
+                    description: Maximum context window of the model (Ollama `model_info.<arch>.context_length`).
+                    example: 40960
+                  expert_count:
+                    type: integer
+                    description: Mixture-of-experts models only; experts per layer.
+                    example: 128
+                  expert_used_count:
+                    type: integer
+                    description: Mixture-of-experts models only; experts active per token.
+                    example: 8
             active:
               type: object
               properties:
@@ -505,6 +524,22 @@ components:
                 embedding_model:
                   type: string
                   example: "bge-m3"
+                max_context_tokens:
+                  type: integer
+                  description: Local context budget of md-api.
+                  example: 4000
+                max_context_tokens_configured:
+                  type: boolean
+                  description: >
+                    `max_context_tokens` is set explicitly (config file, `MD_AI_MAX_CONTEXT_TOKENS` or
+                    `-max-context-tokens`); a client budget sent with a question is then ignored.
+                cloud_max_context_tokens:
+                  type: integer
+                  example: 16000
+                max_tokens:
+                  type: integer
+                  description: Answer budget of local models.
+                  example: 2048
             local_error:
               type: string
               description: >
