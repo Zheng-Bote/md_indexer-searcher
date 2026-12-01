@@ -78,6 +78,12 @@ func main() {
 	}
 	defer repo.Close()
 
+	start := time.Now()
+	if err := repo.EnsureIndexes(context.Background()); err != nil {
+		log.Fatal().Err(err).Msg("Failed to create indexes")
+	}
+	log.Info().Dur("took", time.Since(start)).Msg("Indexes ready")
+
 	indexerService := service.NewIndexerService(repo, cfg.Directory).WithForce(*force)
 	if *embedModel != "" {
 		embedder := embedding.NewOllamaEmbedder(*ollamaHost, *embedModel, &http.Client{Timeout: 10 * time.Minute})

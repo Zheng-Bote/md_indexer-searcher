@@ -497,3 +497,61 @@ func TestSQLiteRepository_UpsertAndRemoveRollBackOnFailure(t *testing.T) {
 		t.Error("document must survive a failed remove")
 	}
 }
+
+func TestSQLiteRepository_EnsureIndexesOnlyOnRequest(t *testing.T) {
+	ctx := context.Background()
+	repo, err := NewSQLiteRepository(filepath.Join(t.TempDir(), "idx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+
+	indexes := func() map[string]bool {
+		rows, err := repo.GetDB().Query(`SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]bool{}
+		for rows.Next() {
+			var n string
+			rows.Scan(&n)
+			out[n] = true
+		}
+		return out
+	}
+	// Readers (md-api, md-ai) open the database without creating the writer indexes.
+	if got := indexes(); got["idx_sections_document"] || got["idx_section_embeddings_model_created"] {
+		t.Fatalf("opening the repository must not create writer indexes: %v", got)
+	}
+	for i := 0; i < 2; i++ { // the second run is a no-op
+		if err := repo.EnsureIndexes(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := indexes(); !got["idx_sections_document"] || !got["idx_section_embeddings_model_created"] {
+		t.Fatalf("missing writer indexes: %v", got)
+	}
+
+	for query, index := range map[string]string{
+		`SELECT count(*), max(created_at) FROM section_embeddings WHERE model = 'm'`:                   "idx_section_embeddings_model_created",
+		`SELECT section_id, embedding FROM section_embeddings WHERE model = 'm' AND created_at >= 'x'`: "idx_section_embeddings_model_created",
+		`SELECT rowid FROM sections WHERE document_id IN ('a', 'b') AND length(content) > 0`:           "idx_sections_document",
+	} {
+		var plan strings.Builder
+		rows, err := repo.GetDB().Query("EXPLAIN QUERY PLAN " + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			rows.Scan(&id, &parent, &unused, &detail)
+			plan.WriteString(detail + "\n")
+		}
+		rows.Close()
+		if !strings.Contains(plan.String(), index) {
+			t.Errorf("%s does not use %s:\n%s", query, index, plan.String())
+		}
+	}
+}
