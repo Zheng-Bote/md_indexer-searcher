@@ -33,10 +33,29 @@ Model comparison at the same budgets (second run, same session):
 | gemma4:12b | 12B | 8000 | 16384 | 7311 | 2.5 | 33.1 | 221 | 23.7 | 41.1 |
 | gemma4:12b | 12B | 16000 | 24576 | 13831 | 0.0 | 63.3 | 219 | 21.9 | 69.2 |
 
+| qwen3:30b-a3b-instruct-2507-q4_K_M | 30.5B (MoE, ~3.3B active) | 8000 | 16384 | 7161 | 2.8 | 15.4 | 464 | 45.7 | 21.1 |
+| qwen3:30b-a3b-instruct-2507-q4_K_M | 30.5B (MoE, ~3.3B active) | 16000 | 24576 | 13841 | 7.6 | 40.1 | 345 | 37.1 | 51.2 |
+
 Findings:
 
 - The MoE model (~3B active parameters) prefills ~2.7× and generates ~1.8× faster than the dense `qwen3:14b`: 16000 tokens take as long as 8000 with `qwen3:14b`. Parameter size alone does not predict speed; active parameters do.
 - `gemma4:12b` is ~25–30% faster than `qwen3:14b`.
+- `qwen3:30b-a3b-instruct-2507` is as fast as the Coder model at prefill and the fastest generator (~46 tokens/s). The plain `qwen3:30b-a3b` tag is the thinking variant: it reasons even with `think: false` and is unsuitable for grounded answers.
+
+## Answer quality: 8 vault questions, budget 8000 (Apple M1 Max, 32 GB, 2026-12-01)
+
+Eight questions about a private 85-note vault (facts, an English note asked in German, architecture, a long list, a multi-note comparison, and one question that the vault cannot answer), run with `md-ai ask --json` after the fixes from #86 and #87.
+
+| Model | Time for 8 answers | Citations verified / path only / unverified | Language | Notes |
+|---|---|---|---|---|
+| `qwen3:30b-a3b-instruct-2507-q4_K_M` | 123 s | 12 / 1 / 0 | always German | most complete, well-structured answers |
+| `moophlo/Qwen3-Coder-30B-A3B-Instruct-GGUF` | 110 s | 12 / 0 / 2 | German, 1× English | the 2 "unverified" were numbered citations (fixed in #91) |
+| `gemma4:12b` | 183 s | 10 / 11 / 0 | always German | good content, sometimes very short |
+| `qwen3:14b` | 226 s | 10 / 1 / 0 | always German | correct but terse, slowest |
+
+All models answered the unanswerable question with "no information". Questions that failed for every model failed because of retrieval (missing document, incomplete list, see #88), not because of the model. Longest answer: 1238 tokens, so `max_tokens: 2048` leaves enough headroom.
+
+Recommendation for this machine: `qwen3:30b-a3b-instruct-2507-q4_K_M` (20 GB loaded, 100% GPU) with `max_context_tokens: 8000`.
 
 - Prefill runs at a nearly constant ~150–170 tokens/s, so the wait grows linearly with the budget (~5.5 s per 1000 tokens).
 - With a target of ≤ 30–60 s prefill, **8000** fits a 14B model on this machine; 12000 already waits ~1 min, 16000 ~1.5 min.
