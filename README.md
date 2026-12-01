@@ -41,6 +41,7 @@
     - [Single-Shot Query (`ask`)](#single-shot-query-ask)
     - [JSON Output, Dry-Run Retrieval (`--retrieve-only`), Streaming (`--stream`) & Gap Audit (`gaps`)](#json-output-dry-run-retrieval-retrieve-only-streaming-stream-gap-audit-gaps)
     - [Interactive Terminal Session (`chat`)](#interactive-terminal-session-chat)
+    - [Evaluating answer quality (`md-ai eval`)](#evaluating-answer-quality-md-ai-eval)
   - [6. Automated Verification](#6-automated-verification)
 
 </details>
