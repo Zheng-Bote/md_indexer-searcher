@@ -59,6 +59,29 @@ func TestAssistant_CitationCheck(t *testing.T) {
 		}
 	})
 
+	t.Run("numbered references resolve to the context block", func(t *testing.T) {
+		for _, answer := range []string{"SQLite [Source: 1].", "SQLite [Doc: 1#Decision]."} {
+			ans, err := newAsst(answer).Ask(ctx, "What ADR was decided for SQLite?", nil)
+			if err != nil {
+				t.Fatalf("Ask: %v", err)
+			}
+			if len(ans.Sources) == 0 || ans.Sources[0].Path != "docs/adr/001-sqlite.md" || ans.Sources[0].Status != model.CitationVerified {
+				t.Errorf("%q: expected verified block source, got %+v", answer, ans.Sources)
+			}
+			if chk := ans.CitationCheck; chk == nil || chk.Verified != 1 || len(chk.Unverified) != 0 {
+				t.Errorf("%q: unexpected citation check %+v", answer, chk)
+			}
+		}
+
+		ans, err := newAsst("Out of range [Source: 99].").Ask(ctx, "What ADR was decided for SQLite?", nil)
+		if err != nil {
+			t.Fatalf("Ask: %v", err)
+		}
+		if chk := ans.CitationCheck; chk == nil || len(chk.Unverified) != 1 || chk.Unverified[0].Path != "99" {
+			t.Errorf("expected out-of-range number as unverified, got %+v", chk)
+		}
+	})
+
 	t.Run("section not in context", func(t *testing.T) {
 		ans, err := newAsst("See [Doc: docs/adr/001-sqlite.md#Consequences].").Ask(ctx, "What ADR was decided for SQLite?", nil)
 		if err != nil {

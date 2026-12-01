@@ -461,6 +461,17 @@ func collectSources(response string, blocks []model.ContextBlock, snippets []mod
 	seenUnverified := make(map[string]bool)
 
 	for _, c := range citations.ExtractCitations(response) {
+		// Numbered references point to the N-th block as labelled by FormatContext.
+		if n, isNumber := citations.BlockNumber(c.Path); isNumber && n <= len(blocks) {
+			b := blocks[n-1]
+			if !isDocumentBlock(b) {
+				continue
+			}
+			c.Path = b.Source
+			if c.Section == "" {
+				c.Section = b.Section
+			}
+		}
 		path, section, status, ok := delivered.Resolve(c.Path, c.Section)
 		if !ok {
 			key := c.Path + "#" + c.Section
