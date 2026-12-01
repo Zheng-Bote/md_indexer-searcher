@@ -66,6 +66,22 @@ type RetrievalPlanInfo struct {
 	FocusDocuments []string `json:"focus_documents,omitempty"`
 	// Filtered counts sections of other documents dropped as too weak (below 30% of the best score).
 	Filtered int `json:"filtered,omitempty"`
+	// VectorTimings reports where vector retrieval spent its time.
+	VectorTimings *VectorTimings `json:"vector_timings,omitempty"`
+}
+
+// VectorTimings breaks down one vector search.
+type VectorTimings struct {
+	// EmbedMs is the time to embed the question (Ollama).
+	EmbedMs int64 `json:"embed_ms"`
+	// LoadMs is the time to bring the stored vectors into memory (0 when cached).
+	LoadMs int64 `json:"load_ms"`
+	// ScoreMs is the time to score all vectors and pick the top hits.
+	ScoreMs int64 `json:"score_ms"`
+	// Vectors is the number of scored vectors.
+	Vectors int `json:"vectors"`
+	// Cache is "cached", "incremental" or "full".
+	Cache string `json:"cache"`
 }
 
 // ArchitectureContext summarizes architectural building blocks discovered during retrieval.

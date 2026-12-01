@@ -656,6 +656,23 @@ components:
                   description: >
                     Sections of other documents dropped as weak: below 30% of the best fused score, or,
                     beside focus documents, found by only one of full-text and vector search.
+                vector_timings:
+                  type: object
+                  description: Where vector retrieval spent its time (omitted when vectors are disabled).
+                  properties:
+                    embed_ms:
+                      type: integer
+                      description: Embedding the question (Ollama).
+                    load_ms:
+                      type: integer
+                      description: Bringing stored vectors into memory; 0 when cached.
+                    score_ms:
+                      type: integer
+                    vectors:
+                      type: integer
+                    cache:
+                      type: string
+                      enum: [cached, incremental, full]
             model:
               type: string
               description: Model that actually answered (may differ from the requested Claude model after a server-side refusal fallback)
