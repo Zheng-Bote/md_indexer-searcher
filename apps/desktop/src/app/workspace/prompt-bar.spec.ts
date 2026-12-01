@@ -45,6 +45,7 @@ describe('PromptBar', () => {
             ready: signal(true),
             selectedMode: selected,
             selectMode: (id: string) => selected.set(id),
+            scopeFilter: signal({ paths: [], tags: [] }),
           },
         },
       ],
@@ -98,7 +99,7 @@ describe('PromptBar', () => {
     expect(el.querySelector('[data-testid="mode-scope"]')).toBeNull();
     select('mode-select', 'books');
     expect(el.querySelector('[data-testid="mode-scope"]')?.textContent?.trim()).toBe(
-      'Suchbereich: Rust/** #rust',
+      'Suchbereich des Modus: Rust/** #rust',
     );
   });
 

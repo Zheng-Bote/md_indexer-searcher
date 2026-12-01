@@ -236,3 +236,77 @@ func (r *SearchRepository) Stats(ctx context.Context, embeddingModel string) (*e
 	}
 	return &st, nil
 }
+
+// Folders returns every folder that contains indexed documents (at any depth), relative to the vault
+// root, with the number of documents below it, sorted by path. The vault root is the deepest folder
+// containing all documents, so no root needs to be configured.
+func (r *SearchRepository) Folders(ctx context.Context) ([]entities.FolderCount, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT path FROM documents")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var dirs [][]string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		dir := filepath.ToSlash(filepath.Dir(p))
+		dirs = append(dirs, strings.Split(strings.TrimPrefix(dir, "/"), "/"))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(dirs) == 0 {
+		return []entities.FolderCount{}, nil
+	}
+
+	root := dirs[0]
+	for _, d := range dirs[1:] {
+		n := 0
+		for n < len(root) && n < len(d) && root[n] == d[n] {
+			n++
+		}
+		root = root[:n]
+	}
+	counts := make(map[string]int)
+	for _, d := range dirs {
+		for i := len(root) + 1; i <= len(d); i++ {
+			counts[strings.Join(d[len(root):i], "/")]++
+		}
+	}
+	out := make([]entities.FolderCount, 0, len(counts))
+	for p, n := range counts {
+		out = append(out, entities.FolderCount{Path: p, Documents: n})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Path) < strings.ToLower(out[j].Path) })
+	return out, nil
+}
+
+// Tags returns the tags carried by at least minDocuments documents, most used first. Purely numeric
+// tags stem from headings or code, not from tagging, and are left out.
+func (r *SearchRepository) Tags(ctx context.Context, minDocuments int) ([]entities.TagCount, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tag_id, count(*) AS n
+		FROM document_tags
+		GROUP BY tag_id
+		HAVING n >= ?
+		ORDER BY n DESC, tag_id COLLATE NOCASE`, max(minDocuments, 1))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []entities.TagCount{}
+	for rows.Next() {
+		var t entities.TagCount
+		if err := rows.Scan(&t.Name, &t.Documents); err != nil {
+			return nil, err
+		}
+		if strings.Trim(t.Name, "0123456789") == "" {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}

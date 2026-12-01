@@ -12,6 +12,7 @@ import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
 import { PromptBar } from './prompt-bar';
+import { ScopeFilterBar } from './scope-filter';
 import { ContextBudget, providerLabel } from './model-options';
 import { WorkspaceService } from './workspace.service';
 
@@ -25,11 +26,13 @@ import { WorkspaceService } from './workspace.service';
     AnswerView,
     DocumentViewer,
     PromptBar,
+    ScopeFilterBar,
   ],
   template: `
     <form class="flex flex-col gap-2" (submit)="submit($event)">
       <label class="text-sm font-medium" for="question">Frage an den Vault</label>
       <app-prompt-bar [disabled]="busy()" (templateApplied)="applyTemplate($event)" />
+      <app-scope-filter [disabled]="busy()" />
       <textarea
         hlmTextarea
         id="question"
@@ -251,6 +254,7 @@ export class AskPanel {
           onReset: () => this.streamingText.set(''),
           maxContextTokens: automaticBudget(this.workspace.contextBudget()),
           modeId: this.workspace.selectedMode() || undefined,
+          scope: this.workspace.scopeFilter(),
         },
       );
       if (controller.signal.aborted) {

@@ -219,6 +219,8 @@ make api-run
 
 - `GET /health`: System status (`{"status":"ok","indexed":true|false}`)
 - `GET /api/search?q=...`: FTS5 full-text search
+- `GET /api/folders`: Vault folders with documents (relative to the vault) and their document counts, for the retrieval scope filter
+- `GET /api/tags`: Tags of at least `min_documents` (default 2) documents, most used first
 - `GET /api/stats`: Counts of indexed documents, embeddable sections, resolved entities, links, and section embeddings for the active embedding model
 - `GET /api/documents/{name}`: Load a specific document
 - `GET /api/document?path=...` or `?title=...&from=...`: Original Markdown of an indexed document plus its resolved wikilinks (served from the index, never from disk)

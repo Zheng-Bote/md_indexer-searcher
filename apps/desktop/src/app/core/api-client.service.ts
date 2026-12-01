@@ -7,12 +7,15 @@ import {
   Answer,
   ApiEnvelope,
   DocumentView,
+  FolderList,
   ModelRef,
   ModelsResponse,
   ModelTestResult,
   PromptCollection,
   ProviderErrorKind,
+  RetrievalScope,
   SearchResult,
+  TagList,
   VaultStats,
 } from './api.types';
 import { BackendService } from './backend.service';
@@ -46,6 +49,16 @@ export class ApiClient {
     return this.request<ModelsResponse>('/api/ai/models');
   }
 
+  /** Vault folders with documents, relative to the vault, for the scope filter. */
+  listFolders(): Promise<FolderList> {
+    return this.request<FolderList>('/api/folders');
+  }
+
+  /** Tags of at least two documents, most used first, for the scope filter. */
+  listTags(): Promise<TagList> {
+    return this.request<TagList>('/api/tags');
+  }
+
   /** Modes and question templates of the prompt collection; md-api re-reads the file per call. */
   listPrompts(): Promise<PromptCollection> {
     return this.request<PromptCollection>('/api/ai/prompts');
@@ -63,6 +76,8 @@ export class ApiClient {
       maxContextTokens?: number;
       /** Mode preset (see listPrompts) to answer in. */
       modeId?: string;
+      /** Restricts retrieval to these folders/tags; omitted when empty. */
+      scope?: RetrievalScope;
     },
   ): Promise<Answer> {
     const body = JSON.stringify({
@@ -70,6 +85,7 @@ export class ApiClient {
       ...(model ? { model } : {}),
       ...(options?.maxContextTokens ? { max_context_tokens: options.maxContextTokens } : {}),
       ...(options?.modeId ? { mode_id: options.modeId } : {}),
+      ...(hasScope(options?.scope) ? { scope: options!.scope } : {}),
     });
     if (options?.onToken) {
       return this.askStream(
@@ -269,4 +285,8 @@ function handleSseFrame(frame: string, handlers: StreamHandlers): Answer | null 
     }
   }
   return null;
+}
+
+function hasScope(scope: RetrievalScope | undefined): boolean {
+  return (scope?.paths?.length ?? 0) > 0 || (scope?.tags?.length ?? 0) > 0;
 }

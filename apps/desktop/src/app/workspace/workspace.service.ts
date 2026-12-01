@@ -8,6 +8,14 @@ import { BackendService } from '../core/backend.service';
 import { AppSettings, EMPTY_SETTINGS, SettingsService } from '../core/settings.service';
 import { checkSelection, contextBudget, sameModel } from './model-options';
 
+/** Folders (vault-relative, globs allowed) and tags a question is restricted to. */
+export interface ScopeFilter {
+  paths: string[];
+  tags: string[];
+}
+
+const EMPTY_SCOPE: ScopeFilter = { paths: [], tags: [] };
+
 /**
  * Keeps the selected vault and models, persists them, and restarts the backend when the vault,
  * the embedding model or the .env file change. The answer model is sent with every question,
@@ -31,6 +39,8 @@ export class WorkspaceService {
   private readonly _stats = signal<VaultStats | null>(null);
   /** Selected answer mode per vault; kept until the app closes. */
   private readonly _modes = signal<Readonly<Record<string, string>>>({});
+  /** Retrieval scope filter per vault; kept until the app closes. */
+  private readonly _scopes = signal<Readonly<Record<string, ScopeFilter>>>({});
   /** Cloud providers the user agreed to send vault excerpts to; kept until the app closes. */
   private readonly _cloudConsent = signal<ReadonlySet<string>>(new Set());
 
@@ -51,6 +61,10 @@ export class WorkspaceService {
   readonly cloudConsent = this._cloudConsent.asReadonly();
   /** Mode preset id selected for the current vault; '' answers without a mode. */
   readonly selectedMode = computed(() => this._modes()[this._settings().vault ?? ''] ?? '');
+  /** Folder and tag filter of the current vault; empty lists search the whole vault. */
+  readonly scopeFilter = computed<ScopeFilter>(
+    () => this._scopes()[this._settings().vault ?? ''] ?? EMPTY_SCOPE,
+  );
   readonly status = this.backend.status;
   readonly version = this.backend.version;
   readonly systemInfo = this.backend.systemInfo;
@@ -106,6 +120,32 @@ export class WorkspaceService {
   selectMode(id: string): void {
     const vault = this._settings().vault ?? '';
     this._modes.update((modes) => ({ ...modes, [vault]: id }));
+  }
+
+  /** Adds a folder (or glob) or a tag to the scope filter of the current vault; duplicates are ignored. */
+  addScope(kind: keyof ScopeFilter, value: string): void {
+    const v = kind === 'tags' ? value.trim().replace(/^#/, '') : value.trim();
+    if (!v) {
+      return;
+    }
+    this.updateScope((f) =>
+      f[kind].some((x) => x.toLowerCase() === v.toLowerCase())
+        ? f
+        : { ...f, [kind]: [...f[kind], v] },
+    );
+  }
+
+  removeScope(kind: keyof ScopeFilter, value: string): void {
+    this.updateScope((f) => ({ ...f, [kind]: f[kind].filter((x) => x !== value) }));
+  }
+
+  clearScope(): void {
+    this.updateScope(() => EMPTY_SCOPE);
+  }
+
+  private updateScope(fn: (f: ScopeFilter) => ScopeFilter): void {
+    const vault = this._settings().vault ?? '';
+    this._scopes.update((all) => ({ ...all, [vault]: fn(all[vault] ?? EMPTY_SCOPE) }));
   }
 
   async selectAnswerModel(answerModel: ModelRef): Promise<void> {

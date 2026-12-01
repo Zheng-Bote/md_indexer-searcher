@@ -45,6 +45,21 @@ describe('ApiClient', () => {
     expect(JSON.parse(init?.body as string)).toEqual({ question: 'Was ist MQTT?' });
   });
 
+  it('sends a scope only when it restricts something', async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { success: true, data: { answer: 'ok', sources: null } }),
+    );
+
+    await client.ask('q', null, { scope: { paths: [], tags: [] } });
+    await client.ask('q', null, { scope: { paths: ['Rust'], tags: [] } });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ question: 'q' });
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string)).toEqual({
+      question: 'q',
+      scope: { paths: ['Rust'], tags: [] },
+    });
+  });
+
   it('streams tokens and forwards reset events of discarded model reasoning', async () => {
     const frames = [
       { type: 'token', token: 'Let me think.' },

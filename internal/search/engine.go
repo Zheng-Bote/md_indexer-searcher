@@ -23,6 +23,10 @@ type SearchEngine interface {
 	ResolveDocument(ctx context.Context, title, from string) (*entities.DocumentView, error)
 	// Stats returns counts of indexed documents, sections, entities, links, and embeddings.
 	Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error)
+	// Folders lists the vault folders containing documents, relative to the vault, with counts.
+	Folders(ctx context.Context) ([]entities.FolderCount, error)
+	// Tags lists the tags of at least minDocuments documents, most used first.
+	Tags(ctx context.Context, minDocuments int) ([]entities.TagCount, error)
 }
 
 type engineImpl struct {
@@ -97,4 +101,12 @@ func (e *engineImpl) Graph(ctx context.Context, name string) ([]entities.GraphEd
 
 func (e *engineImpl) Stats(ctx context.Context, embeddingModel string) (*entities.VaultStats, error) {
 	return e.sRepo.Stats(ctx, embeddingModel)
+}
+
+func (e *engineImpl) Folders(ctx context.Context) ([]entities.FolderCount, error) {
+	return e.sRepo.Folders(ctx)
+}
+
+func (e *engineImpl) Tags(ctx context.Context, minDocuments int) ([]entities.TagCount, error) {
+	return e.sRepo.Tags(ctx, minDocuments)
 }

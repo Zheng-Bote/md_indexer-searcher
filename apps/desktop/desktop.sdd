@@ -24,6 +24,7 @@ Owns:
 
 Must:
   Consume vault data, models, and answers exclusively via `md-api` over HTTP on `127.0.0.1`.
+  Restrict questions to folders and tags only via the `scope` of `md-api`; folder and tag suggestions come from `GET /api/folders` and `GET /api/tags`.
   Keep the WebView Content Security Policy restricted to local Tauri IPC (`connect-src ipc: http://ipc.localhost`).
   Terminate all spawned sidecar processes when the application exits.
   Sanitize rendered Markdown answers and documents before inserting HTML into the DOM.
