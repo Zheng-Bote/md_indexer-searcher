@@ -83,11 +83,32 @@ export interface DocumentSource {
   openable: boolean;
 }
 
+/**
+ * How a source is grounded: `verified` = cited and delivered, `path_only` = cited, but the cited
+ * section was not delivered, `context` = delivered but not cited by the model.
+ */
+export type CitationStatus = 'verified' | 'path_only' | 'context';
+
 export interface SourceCitation {
   path: string;
   section?: string;
   snippet?: string;
+  status?: CitationStatus;
   source?: DocumentSource;
+}
+
+/** Citation as written by the model. */
+export interface CitationRef {
+  path: string;
+  section?: string;
+}
+
+/** How the model's citations match the delivered context; unverified ones are not in `sources`. */
+export interface CitationCheck {
+  verified: number;
+  path_only: number;
+  context: number;
+  unverified?: CitationRef[] | null;
 }
 
 export interface KnowledgeGap {
@@ -105,6 +126,8 @@ export interface Answer {
   locality?: Locality;
   sources: SourceCitation[] | null;
   gaps?: KnowledgeGap[] | null;
+  /** Set for generated answers. */
+  citation_check?: CitationCheck | null;
 }
 
 /** Outgoing wikilink target that resolves to a document of the current vault. */

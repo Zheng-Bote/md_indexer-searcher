@@ -329,6 +329,17 @@ func sourceSuffix(src *entities.DocumentSource) string {
 	return fmt.Sprintf(" (%s)", src.Name)
 }
 
+// statusSuffix marks sources that are not fully backed by a citation of the model.
+func statusSuffix(status model.CitationStatus) string {
+	switch status {
+	case model.CitationPathOnly:
+		return " [cited section not in context]"
+	case model.CitationContext:
+		return " [context, not cited]"
+	}
+	return ""
+}
+
 func printSourcesAndGaps(ans *model.Answer) {
 	if len(ans.Sources) > 0 {
 		fmt.Printf("\nSources:\n")
@@ -337,10 +348,21 @@ func printSourcesAndGaps(ans *model.Answer) {
 			if s.Section != "" {
 				sec = "#" + s.Section
 			}
-			fmt.Printf("- %s%s%s\n", s.Path, sec, sourceSuffix(s.Source))
+			fmt.Printf("- %s%s%s%s\n", s.Path, sec, sourceSuffix(s.Source), statusSuffix(s.Status))
 			if s.Snippet != "" {
 				fmt.Printf("  %s\n", s.Snippet)
 			}
+		}
+	}
+
+	if chk := ans.CitationCheck; chk != nil && len(chk.Unverified) > 0 {
+		fmt.Printf("\nWarning: %d citation(s) not found in the retrieved context (removed from sources):\n", len(chk.Unverified))
+		for _, c := range chk.Unverified {
+			sec := ""
+			if c.Section != "" {
+				sec = "#" + c.Section
+			}
+			fmt.Printf("- %s%s\n", c.Path, sec)
 		}
 	}
 
