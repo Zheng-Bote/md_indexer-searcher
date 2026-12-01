@@ -191,3 +191,21 @@ export interface VaultStats {
   embedded_sections: number;
   embedding_model?: string;
 }
+
+/** Entry of the prompt collection (GET /api/ai/prompts). */
+export interface PromptPreset {
+  id: string;
+  label: string;
+  description?: string;
+  /** mode: appended to the system prompt; template: question with {{placeholders}}. */
+  kind: 'mode' | 'template';
+  template?: string;
+  vars?: string[] | null;
+  source: string;
+}
+
+/** Payload of GET /api/ai/prompts. Go encodes empty slices as null. */
+export interface PromptCollection {
+  prompts: PromptPreset[] | null;
+  errors?: string[] | null;
+}

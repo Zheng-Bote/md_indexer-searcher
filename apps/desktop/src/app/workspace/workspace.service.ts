@@ -29,6 +29,8 @@ export class WorkspaceService {
   private readonly _answerBlocked = signal(false);
   private readonly _embeddingNotice = signal<string | null>(null);
   private readonly _stats = signal<VaultStats | null>(null);
+  /** Selected answer mode per vault; kept until the app closes. */
+  private readonly _modes = signal<Readonly<Record<string, string>>>({});
   /** Cloud providers the user agreed to send vault excerpts to; kept until the app closes. */
   private readonly _cloudConsent = signal<ReadonlySet<string>>(new Set());
 
@@ -47,6 +49,8 @@ export class WorkspaceService {
   readonly embeddingNotice = this._embeddingNotice.asReadonly();
   readonly stats = this._stats.asReadonly();
   readonly cloudConsent = this._cloudConsent.asReadonly();
+  /** Mode preset id selected for the current vault; '' answers without a mode. */
+  readonly selectedMode = computed(() => this._modes()[this._settings().vault ?? ''] ?? '');
   readonly status = this.backend.status;
   readonly version = this.backend.version;
   readonly systemInfo = this.backend.systemInfo;
@@ -98,6 +102,12 @@ export class WorkspaceService {
   }
 
   /** Persists the answer model; no restart, it is sent with every question. */
+  /** Remembers the answer mode for the current vault until the app closes. */
+  selectMode(id: string): void {
+    const vault = this._settings().vault ?? '';
+    this._modes.update((modes) => ({ ...modes, [vault]: id }));
+  }
+
   async selectAnswerModel(answerModel: ModelRef): Promise<void> {
     const next = { ...this._settings(), answerModel };
     this._settings.set(next);

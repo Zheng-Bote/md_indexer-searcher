@@ -10,6 +10,7 @@ import {
   ModelRef,
   ModelsResponse,
   ModelTestResult,
+  PromptCollection,
   ProviderErrorKind,
   SearchResult,
   VaultStats,
@@ -45,6 +46,11 @@ export class ApiClient {
     return this.request<ModelsResponse>('/api/ai/models');
   }
 
+  /** Modes and question templates of the prompt collection; md-api re-reads the file per call. */
+  listPrompts(): Promise<PromptCollection> {
+    return this.request<PromptCollection>('/api/ai/prompts');
+  }
+
   /** Asks a question; without `model` md-api answers with its default local model. */
   ask(
     question: string,
@@ -55,12 +61,15 @@ export class ApiClient {
       onReset?: () => void;
       /** Context budget for local models; md-api ignores it for cloud models or a fixed ai.yaml value. */
       maxContextTokens?: number;
+      /** Mode preset (see listPrompts) to answer in. */
+      modeId?: string;
     },
   ): Promise<Answer> {
     const body = JSON.stringify({
       question,
       ...(model ? { model } : {}),
       ...(options?.maxContextTokens ? { max_context_tokens: options.maxContextTokens } : {}),
+      ...(options?.modeId ? { mode_id: options.modeId } : {}),
     });
     if (options?.onToken) {
       return this.askStream(
