@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Zheng-Bote
+# SPDX-License-Identifier: Apache-2.0
+#
+# Example evaluation cases for `md-ai eval`, written for the sample vault in examples/vault.
+#
+#   ./bin/md-indexer -dir examples/vault                      # index the sample vault once
+#   ./bin/md-ai eval docs/eval.example.yaml --vault examples/vault
+#   ./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --models qwen3:14b,gemma4:12b --out report.json
+#   ./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --retrieval-only        # no LLM, fast
+#   ./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --baseline report.json  # fail on regressions
+#
+# Fields per case:
+#   id, question       required
+#   expect_sources     documents that should be delivered and cited (file name or path suffix)
+#   expect_facts       case-insensitive regular expressions a correct answer matches
+#   expect_gap         true when the vault cannot answer; the answer should say so
+#   mode_id            answer this case in a mode preset (see docs/prompts.example.yaml)
+#
+# Keep evaluation files of private vaults outside the repository.
+
+cases:
+  - id: auth-dependencies
+    question: "Welche Komponenten nutzt der AuthService?"
+    expect_sources: ["AuthService.md"]
+    expect_facts: ["UserDatabase", "TokenSigner"]
+
+  - id: token-signing
+    question: "Mit welchem Algorithmus signiert der TokenSigner, und wo liegen die Schlüssel?"
+    expect_sources: ["TokenSigner.md"]
+    expect_facts: ["Ed25519", "HSM|Hardware Security Module"]
+
+  - id: user-database
+    question: "Welche Datenbank-Engine verwendet die UserDatabase und wie werden die Daten geschützt?"
+    expect_sources: ["UserDatabase.md"]
+    expect_facts: ["PostgreSQL|postgres", "envelope|verschlüssel"]
+
+  - id: not-in-vault
+    question: "Wie konfiguriere ich einen Kubernetes-Ingress mit cert-manager?"
+    expect_gap: true

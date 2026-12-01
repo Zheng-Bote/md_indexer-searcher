@@ -20,6 +20,7 @@ import (
 	"github.com/md-indexer/internal/ai/config"
 	"github.com/md-indexer/internal/ai/contextbuilder"
 	"github.com/md-indexer/internal/ai/conversation"
+	"github.com/md-indexer/internal/ai/eval"
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
@@ -43,6 +44,13 @@ var (
 		Long: `md-ai is a local, grounded AI retrieval-augmented generation (RAG) assistant
 that queries Markdown notes indexed by md-indexer (SQLite) using local LLMs (Ollama).`,
 	}
+)
+
+// Flags of the eval command.
+var (
+	evalModels, evalModes, evalOut, evalBaseline string
+	evalRetrievalOnly                            bool
+	evalMaxDrop                                  float64
 )
 
 func init() {
@@ -75,6 +83,13 @@ func init() {
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(gapsCmd)
 	rootCmd.AddCommand(promptsCmd)
+	rootCmd.AddCommand(evalCmd)
+	evalCmd.Flags().StringVar(&evalModels, "models", "", "Comma-separated models to compare (name, or provider/name for cloud models); default: --model")
+	evalCmd.Flags().StringVar(&evalModes, "modes", "", "Comma-separated mode presets to compare; 'none' answers without a mode")
+	evalCmd.Flags().BoolVar(&evalRetrievalOnly, "retrieval-only", false, "Measure retrieval only, without calling an LLM")
+	evalCmd.Flags().StringVar(&evalOut, "out", "", "Write the JSON report to this file")
+	evalCmd.Flags().StringVar(&evalBaseline, "baseline", "", "Compare with an earlier JSON report and fail on regressions")
+	evalCmd.Flags().Float64Var(&evalMaxDrop, "max-drop", 0.05, "Largest allowed drop of a metric against the baseline (0.05 = 5 points)")
 	rootCmd.AddCommand(versionCmd)
 }
 
@@ -260,6 +275,117 @@ var chatCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+var evalCmd = &cobra.Command{
+	Use:   "eval <cases.yaml>",
+	Short: "Run reference questions and measure retrieval, citations, facts and gap handling",
+	Long: `Runs every case of an evaluation file (see docs/eval.example.yaml) for each model and mode and
+prints a summary table; --out writes the full JSON report, --baseline fails on regressions.
+The index is opened read-only; nothing is written into the vault.`,
+	Args: cobra.ExactArgs(1),
+	// A failed baseline comparison is a result, not a usage error.
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		suite, err := eval.LoadSuite(args[0])
+		if err != nil {
+			return err
+		}
+		asst, db, err := initAssistant()
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+
+		targets := evalTargets(splitList(evalModels), splitList(evalModes))
+		report := eval.Run(cmd.Context(), asst, suite, args[0], targets, evalRetrievalOnly)
+
+		if cfg.JSONOutput {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(report); err != nil {
+				return err
+			}
+		} else {
+			fmt.Print(eval.FormatTable(report))
+			for _, run := range report.Runs {
+				for _, c := range run.Cases {
+					switch {
+					case c.Error != "":
+						fmt.Printf("  %s / %s: error: %s\n", run.Label, c.ID, c.Error)
+					case len(c.MissingFacts) > 0:
+						fmt.Printf("  %s / %s: missing facts: %s\n", run.Label, c.ID, strings.Join(c.MissingFacts, ", "))
+					}
+				}
+			}
+		}
+		if evalOut != "" {
+			data, err := json.MarshalIndent(report, "", "  ")
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(evalOut, data, 0o644); err != nil {
+				return fmt.Errorf("write report: %w", err)
+			}
+		}
+		if evalBaseline != "" {
+			data, err := os.ReadFile(evalBaseline)
+			if err != nil {
+				return fmt.Errorf("read baseline: %w", err)
+			}
+			var base eval.Report
+			if err := json.Unmarshal(data, &base); err != nil {
+				return fmt.Errorf("parse baseline: %w", err)
+			}
+			if regs := eval.Compare(&base, report, evalMaxDrop); len(regs) > 0 {
+				for _, r := range regs {
+					fmt.Fprintf(os.Stderr, "Regression: %s %s %.0f%% -> %.0f%%\n", r.Label, r.Metric, r.Baseline*100, r.Current*100)
+				}
+				return fmt.Errorf("%d metric(s) dropped by more than %.0f points against %s", len(regs), evalMaxDrop*100, evalBaseline)
+			}
+		}
+		return nil
+	},
+}
+
+// evalTargets builds the model × mode matrix. A model is "name" (local Ollama, e.g.
+// "moophlo/Qwen3-Coder…") or "provider/name" for a known provider ID.
+func evalTargets(models, modes []string) []eval.Target {
+	if len(models) == 0 {
+		models = []string{""}
+	}
+	if len(modes) == 0 {
+		modes = []string{""}
+	}
+	providers := map[string]bool{config.ProviderOllama: true, config.ProviderOllamaCloud: true, config.ProviderOpenRouter: true,
+		config.ProviderNVIDIA: true, config.ProviderClaude: true, config.ProviderGemini: true}
+	var targets []eval.Target
+	for _, m := range models {
+		var ref *model.ModelRef
+		if m != "" {
+			ref = &model.ModelRef{Provider: config.ProviderOllama, Name: m}
+			if p, name, ok := strings.Cut(m, "/"); ok && providers[p] {
+				ref = &model.ModelRef{Provider: p, Name: name}
+			}
+		}
+		for _, mode := range modes {
+			if mode == "none" {
+				mode = ""
+			}
+			targets = append(targets, eval.Target{Model: ref, Mode: mode})
+		}
+	}
+	return targets
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 var promptsCmd = &cobra.Command{

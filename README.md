@@ -406,6 +406,18 @@ Sources:
 - examples/vault/AuthService.md
 ```
 
+#### Evaluating answer quality (`md-ai eval`)
+
+`md-ai eval <cases.yaml>` runs reference questions (expected sources, expected facts as regular expressions, questions the vault cannot answer) for one or more models and modes and prints a summary table: retrieval recall, citation recall/precision, fact coverage, gap handling, unverified citations, errors and time. See `docs/eval.example.yaml` (written for `examples/vault`):
+
+```bash
+./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --models qwen3:14b,gemma4:12b --modes none,short --out report.json
+./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --retrieval-only          # no LLM, fast
+./bin/md-ai eval docs/eval.example.yaml --vault examples/vault --baseline report.json    # exit 1 on regressions (--max-drop, default 5 points)
+```
+
+The index is opened read-only. Answers vary between runs (temperature, retrieval ties), so on small case sets use a larger `--max-drop` or compare averages of several runs. Keep evaluation files of private vaults outside the repository.
+
 ### 6. Automated Verification
 
 This end-to-end physical use-case is continuously verified by an automated integration test:
