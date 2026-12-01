@@ -673,6 +673,9 @@ components:
                     cache:
                       type: string
                       enum: [cached, incremental, full]
+                graph_ms:
+                  type: integer
+                  description: Time of the graph expansion (omitted when the plan does not walk the graph or it took under 1 ms).
             model:
               type: string
               description: Model that actually answered (may differ from the requested Claude model after a server-side refusal fallback)

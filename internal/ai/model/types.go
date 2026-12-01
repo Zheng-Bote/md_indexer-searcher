@@ -68,6 +68,8 @@ type RetrievalPlanInfo struct {
 	Filtered int `json:"filtered,omitempty"`
 	// VectorTimings reports where vector retrieval spent its time.
 	VectorTimings *VectorTimings `json:"vector_timings,omitempty"`
+	// GraphMs is the time the graph expansion took.
+	GraphMs int64 `json:"graph_ms,omitempty"`
 }
 
 // VectorTimings breaks down one vector search.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/md-indexer/internal/ai/model"
 )
@@ -122,10 +123,12 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	var chains map[string]model.ReasoningChain
 	if plan.UseGraph && plan.GraphDepth > 0 {
 		seeds := topDocuments(maxGraphSeeds, lists[SourceEntity], lists[SourceFTS], lists[SourceVector])
+		start := time.Now()
 		gr, err := r.graph.Expand(ctx, seeds, plan.GraphDepth, r.topK)
 		if err != nil {
 			return nil, err
 		}
+		res.Plan.GraphMs = time.Since(start).Milliseconds()
 		lists[SourceGraph] = gr.Candidates
 		chains = gr.Chains
 	}
