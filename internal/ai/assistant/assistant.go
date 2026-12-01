@@ -22,6 +22,7 @@ import (
 	"github.com/md-indexer/internal/ai/prompt"
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/ai/retriever"
+	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/embedding"
 )
 
@@ -60,6 +61,49 @@ type Assistant struct {
 	models       ModelResolver
 	cloudContext *contextbuilder.ContextBuilder
 	defaultRef   *model.ModelRef
+	// sources attaches the original source file of cited documents; set by WithSourceLookup.
+	sources SourceLookup
+}
+
+// SourceLookup returns the raw `source` frontmatter values of the documents at paths, keyed by path.
+type SourceLookup interface {
+	DocumentSources(ctx context.Context, paths []string) (map[string]string, error)
+}
+
+// NewSourceLookup reads `source` frontmatter values from a read-only knowledge.db connection.
+func NewSourceLookup(db *sql.DB) SourceLookup {
+	return sqlSourceLookup{db: db}
+}
+
+type sqlSourceLookup struct {
+	db *sql.DB
+}
+
+func (l sqlSourceLookup) DocumentSources(ctx context.Context, paths []string) (map[string]string, error) {
+	out := make(map[string]string)
+	if len(paths) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(paths)+1)
+	args = append(args, docsource.Key)
+	for _, p := range paths {
+		args = append(args, p)
+	}
+	rows, err := l.db.QueryContext(ctx, `SELECT d.path, m.value FROM documents d
+		JOIN metadata m ON m.document_id = d.id AND m.key = ?
+		WHERE d.path IN (?`+strings.Repeat(",?", len(paths)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path, value string
+		if err := rows.Scan(&path, &value); err != nil {
+			return nil, err
+		}
+		out[path] = value
+	}
+	return out, rows.Err()
 }
 
 // NewAssistant creates a new Assistant instance.
@@ -84,6 +128,31 @@ func (a *Assistant) WithModels(r ModelResolver, cloudContext *contextbuilder.Con
 	a.models = r
 	a.cloudContext = cloudContext
 	return a
+}
+
+// WithSourceLookup attaches the original source file (frontmatter `source`) to cited documents.
+func (a *Assistant) WithSourceLookup(l SourceLookup) *Assistant {
+	a.sources = l
+	return a
+}
+
+// attachSources sets the resolved original source on every citation whose document declares one.
+// Lookup failures leave the citations unchanged: the source is supplementary display information.
+func (a *Assistant) attachSources(ctx context.Context, cites []model.SourceCitation) {
+	if a.sources == nil || len(cites) == 0 {
+		return
+	}
+	paths := make([]string, 0, len(cites))
+	for _, c := range cites {
+		paths = append(paths, c.Path)
+	}
+	raw, err := a.sources.DocumentSources(ctx, paths)
+	if err != nil {
+		return
+	}
+	for i := range cites {
+		cites[i].Source = docsource.Resolve(cites[i].Path, raw[cites[i].Path])
+	}
 }
 
 // WithDefaultModel answers requests without an explicit model with ref (e.g. md-ai --provider claude).
@@ -266,6 +335,7 @@ func (a *Assistant) ask(
 
 	// 7. Post-process citations and knowledge gaps
 	cites := collectSources(genResp.Response, blocks, retrievalRes.Snippets)
+	a.attachSources(ctx, cites)
 	detectedGaps := gaps.MergeGaps(retrievalRes.Gaps, gaps.DetectGaps(genResp.Response))
 
 	answer := &model.Answer{
@@ -321,13 +391,15 @@ func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.A
 		}
 	}
 
+	cites := collectSources("", blocks, retrievalRes.Snippets)
+	a.attachSources(ctx, cites)
 	return &model.Answer{
 		Question: question,
 		Answer:   summary.String(),
 		Intent:   intent,
 		Plan:     retrievalRes.Plan,
 		Model:    "none (retrieve-only)",
-		Sources:  collectSources("", blocks, retrievalRes.Snippets),
+		Sources:  cites,
 		Gaps:     retrievalRes.Gaps,
 	}, nil
 }

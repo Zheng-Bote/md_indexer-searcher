@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 mod sidecar;
+mod source;
 mod sysinfo;
 mod version;
 
@@ -72,6 +73,12 @@ fn open_release_url(app: AppHandle, url: String) -> Result<(), String> {
     version::open_release(&app, &url)
 }
 
+/// Opens a document's original source (allowlisted file type or http(s) URL) with the OS default app.
+#[tauri::command]
+fn open_source(app: AppHandle, target: String) -> Result<(), String> {
+    source::open(&app, &target)
+}
+
 /// Returns total RAM, CPU core count, OS, and architecture for model recommendations.
 #[tauri::command]
 fn system_info() -> SystemInfo {
@@ -93,6 +100,7 @@ pub fn run() {
             backend_status,
             version_status,
             open_release_url,
+            open_source,
             system_info
         ])
         .build(tauri::generate_context!())

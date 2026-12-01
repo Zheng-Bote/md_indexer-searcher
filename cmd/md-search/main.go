@@ -59,7 +59,11 @@ func main() {
 				fmt.Println("Result\tScore\tTitle")
 				fmt.Println("--------------------------------")
 				for i, r := range res {
-					fmt.Printf("%d\t%.2f\t%s\n", i+1, r.Rank, r.Title)
+					title := r.Title
+					if r.Source != nil {
+						title += " (" + r.Source.Name + ")"
+					}
+					fmt.Printf("%d\t%.2f\t%s\n", i+1, r.Rank, title)
 				}
 			}
 		},

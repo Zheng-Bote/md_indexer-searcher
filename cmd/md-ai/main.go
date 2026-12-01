@@ -23,6 +23,7 @@ import (
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/provider"
+	"github.com/md-indexer/internal/entities"
 	"github.com/md-indexer/internal/vaultdb"
 	_ "modernc.org/sqlite"
 )
@@ -103,7 +104,7 @@ func initAssistant() (*assistant.Assistant, *sql.DB, error) {
 	cb := contextbuilder.NewContextBuilder(cfg.MaxContextTokens)
 	prov := provider.NewOllamaProvider(cfg.OllamaHost, &http.Client{Timeout: cfg.Timeout()})
 
-	asst := assistant.NewAssistant(cfg, clf, ret, cb, prov)
+	asst := assistant.NewAssistant(cfg, clf, ret, cb, prov).WithSourceLookup(assistant.NewSourceLookup(db))
 	envFile, err := config.LoadEnvFile(cfg.EnvFile)
 	if err != nil {
 		return nil, nil, err
@@ -317,6 +318,17 @@ func printFormattedAnswer(ans *model.Answer) {
 	printSourcesAndGaps(ans)
 }
 
+// sourceSuffix renders the original source of a cited document as " (name)"; missing files are marked.
+func sourceSuffix(src *entities.DocumentSource) string {
+	if src == nil {
+		return ""
+	}
+	if !src.Exists {
+		return fmt.Sprintf(" (%s, not found)", src.Name)
+	}
+	return fmt.Sprintf(" (%s)", src.Name)
+}
+
 func printSourcesAndGaps(ans *model.Answer) {
 	if len(ans.Sources) > 0 {
 		fmt.Printf("\nSources:\n")
@@ -325,7 +337,7 @@ func printSourcesAndGaps(ans *model.Answer) {
 			if s.Section != "" {
 				sec = "#" + s.Section
 			}
-			fmt.Printf("- %s%s\n", s.Path, sec)
+			fmt.Printf("- %s%s%s\n", s.Path, sec, sourceSuffix(s.Source))
 			if s.Snippet != "" {
 				fmt.Printf("  %s\n", s.Snippet)
 			}

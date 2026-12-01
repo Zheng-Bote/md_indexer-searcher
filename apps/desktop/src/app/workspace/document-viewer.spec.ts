@@ -4,6 +4,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApiClient } from '../core/api-client.service';
 import { DocumentView } from '../core/api.types';
+import { BackendService } from '../core/backend.service';
 import { DocumentViewer, SourceRef } from './document-viewer';
 
 const docs: Record<string, DocumentView> = {
@@ -23,6 +24,34 @@ const docs: Record<string, DocumentView> = {
     links: [{ target: 'C', path: '/vault/C.md' }],
   },
   '/vault/C.md': { id: 'c', path: '/vault/C.md', title: 'C', markdown: '# C', links: null },
+  '/vault/Book.md': {
+    id: 'book',
+    path: '/vault/Book.md',
+    title: 'Book',
+    markdown: '# Book',
+    links: null,
+    source: {
+      raw: '../All_about_Microservices.pdf',
+      name: 'All_about_Microservices.pdf',
+      path: '/All_about_Microservices.pdf',
+      exists: true,
+      openable: true,
+    },
+  },
+  '/vault/Missing.md': {
+    id: 'missing',
+    path: '/vault/Missing.md',
+    title: 'Missing',
+    markdown: '# Missing',
+    links: null,
+    source: {
+      raw: '../Gone.epub',
+      name: 'Gone.epub',
+      path: '/Gone.epub',
+      exists: false,
+      openable: false,
+    },
+  },
 };
 
 describe('DocumentViewer', () => {
@@ -30,10 +59,13 @@ describe('DocumentViewer', () => {
   let el: HTMLElement;
   let closed: number;
   let scrolled: string[];
+  let openSource: ReturnType<typeof vi.fn<(target: string) => Promise<void>>>;
 
   async function open(source: SourceRef): Promise<void> {
+    openSource = vi.fn<(target: string) => Promise<void>>().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
+        { provide: BackendService, useValue: { openSource: (t: string) => openSource(t) } },
         {
           provide: ApiClient,
           useValue: {
@@ -113,6 +145,32 @@ describe('DocumentViewer', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
     expect(closed).toBe(2);
+  });
+
+  it('links the original source file and opens it with the OS default application', async () => {
+    await open({ path: '/vault/Book.md' });
+
+    const line = el.querySelector('[data-testid="original-source"]')!;
+    expect(line.textContent).toContain('Originalquelle:');
+    button('All_about_Microservices.pdf').click();
+    await settle();
+
+    expect(openSource).toHaveBeenCalledWith('/All_about_Microservices.pdf');
+  });
+
+  it('shows a missing original source without a link and reports open errors', async () => {
+    await open({ path: '/vault/Missing.md' });
+
+    const line = el.querySelector('[data-testid="original-source"]')!;
+    expect(line.querySelector('button')).toBeNull();
+    expect(line.textContent).toContain('Gone.epub');
+    expect(line.textContent).toContain('nicht gefunden');
+  });
+
+  it('omits the original source line for documents without source', async () => {
+    await open({ path: '/vault/C.md' });
+
+    expect(el.querySelector('[data-testid="original-source"]')).toBeNull();
   });
 
   it('shows a load error and keeps navigation usable', async () => {
