@@ -3,6 +3,8 @@
 
 package model
 
+import "github.com/md-indexer/internal/entities"
+
 // Intent represents the classified intention of a user query.
 type Intent string
 
@@ -173,6 +175,8 @@ type SourceCitation struct {
 	Path    string `json:"path"`
 	Section string `json:"section,omitempty"`
 	Snippet string `json:"snippet,omitempty"`
+	// Source is the original file or URL the cited document was converted from (frontmatter `source`).
+	Source *entities.DocumentSource `json:"source,omitempty"`
 }
 
 // Answer represents the final grounded answer returned to the user or caller.

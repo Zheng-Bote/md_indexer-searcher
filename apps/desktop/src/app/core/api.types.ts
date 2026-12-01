@@ -66,10 +66,28 @@ export interface ModelsResponse {
   local_error?: string;
 }
 
+/**
+ * Original file (PDF, EPUB, ...) or URL a Markdown document was converted from (frontmatter `source`).
+ * md-api resolves relative paths against the document's folder and only checks the file's existence.
+ */
+export interface DocumentSource {
+  raw: string;
+  /** File name (or URL name) to display. */
+  name: string;
+  /** Resolved absolute local path; set for file sources. */
+  path?: string;
+  /** Set instead of `path` for http(s) sources. */
+  url?: string;
+  exists: boolean;
+  /** May be opened with the OS default application (allowlisted file type or http(s) URL). */
+  openable: boolean;
+}
+
 export interface SourceCitation {
   path: string;
   section?: string;
   snippet?: string;
+  source?: DocumentSource;
 }
 
 export interface KnowledgeGap {
@@ -102,6 +120,7 @@ export interface DocumentView {
   title: string;
   markdown: string;
   links: ResolvedLink[] | null;
+  source?: DocumentSource;
 }
 
 /** One FTS5 search hit returned by GET /api/search?q=. */
@@ -111,6 +130,7 @@ export interface SearchResult {
   title: string;
   snippet: string;
   rank: number;
+  source?: DocumentSource;
 }
 
 /** Payload of GET /api/stats. */

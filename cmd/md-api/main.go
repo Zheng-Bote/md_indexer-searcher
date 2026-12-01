@@ -99,7 +99,8 @@ func main() {
 			log.Fatal().Err(err).Msg("Failed to load cloud provider configuration")
 		}
 		asst := assistant.NewAssistant(aiCfg, clf, ret, cb, prov).
-			WithModels(registry, contextbuilder.NewContextBuilder(aiCfg.CloudMaxContextTokens))
+			WithModels(registry, contextbuilder.NewContextBuilder(aiCfg.CloudMaxContextTokens)).
+			WithSourceLookup(assistant.NewSourceLookup(repo.GetDB()))
 		active := rest.ActiveModels{Model: aiCfg.Model}
 		if aiCfg.EnableVectors {
 			active.EmbeddingModel = aiCfg.EmbeddingModel

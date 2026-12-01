@@ -18,6 +18,13 @@ describe('SearchPanel', () => {
         title: 'Broker',
         snippet: 'Mosquitto broker setup',
         rank: -1.5,
+        source: {
+          raw: '../MQTT_Essentials.pdf',
+          name: 'MQTT_Essentials.pdf',
+          path: '/MQTT_Essentials.pdf',
+          exists: true,
+          openable: true,
+        },
       },
     ]);
 
@@ -64,6 +71,9 @@ describe('SearchPanel', () => {
     expect(search).toHaveBeenCalledWith('mqtt');
     const hitBtn = el.querySelector('[data-testid="search-results"] button') as HTMLButtonElement;
     expect(hitBtn.textContent).toContain('Broker');
+    expect(hitBtn.querySelector('[data-testid="original-source"]')?.textContent?.trim()).toBe(
+      '(MQTT_Essentials.pdf)',
+    );
 
     hitBtn.click();
     await fixture.whenStable();

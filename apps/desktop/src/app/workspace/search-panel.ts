@@ -55,7 +55,17 @@ import { WorkspaceService } from './workspace.service';
                 [title]="hit.path"
                 (click)="openDocument(hit)"
               >
-                <span class="text-sm font-medium">{{ hit.title }}</span>
+                <span class="text-sm font-medium"
+                  >{{ hit.title }}
+                  @if (hit.source; as original) {
+                    <span
+                      class="text-muted-foreground font-normal"
+                      [title]="original.raw"
+                      data-testid="original-source"
+                      >({{ original.name }}{{ original.exists ? '' : ', nicht gefunden' }})</span
+                    >
+                  }
+                </span>
                 <span class="text-muted-foreground truncate font-mono text-xs">{{ hit.path }}</span>
               </button>
             </li>

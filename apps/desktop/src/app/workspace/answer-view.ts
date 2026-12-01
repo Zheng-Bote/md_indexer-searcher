@@ -47,6 +47,14 @@ import { providerLabel } from './model-options';
                     @if (source.section) {
                       <span class="text-muted-foreground"> · {{ source.section }}</span>
                     }
+                    @if (source.source; as original) {
+                      <span
+                        class="text-muted-foreground"
+                        [title]="original.raw"
+                        data-testid="original-source"
+                        >({{ original.name }}{{ original.exists ? '' : ', nicht gefunden' }})</span
+                      >
+                    }
                   </button>
                 </li>
               }

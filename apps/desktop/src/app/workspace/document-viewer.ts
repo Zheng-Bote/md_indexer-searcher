@@ -20,7 +20,8 @@ import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { ApiClient } from '../core/api-client.service';
-import { DocumentView } from '../core/api.types';
+import { DocumentSource, DocumentView } from '../core/api.types';
+import { BackendService } from '../core/backend.service';
 import { DOC_LINK_PREFIX, renderDocument } from './markdown-document';
 
 /** A document to show, optionally scrolled to a section heading. */
@@ -57,6 +58,31 @@ export interface SourceRef {
           Schließen
         </button>
       </header>
+      @if (originalSource(); as original) {
+        <p class="border-b px-4 py-2 text-sm" data-testid="original-source">
+          <span class="text-muted-foreground">Originalquelle: </span>
+          @if (original.openable) {
+            <button
+              type="button"
+              class="focus-visible:ring-ring rounded font-mono underline underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+              [title]="original.path ?? original.url ?? original.raw"
+              (click)="openOriginal(original)"
+            >
+              {{ original.name }}
+            </button>
+          } @else {
+            <span class="text-muted-foreground font-mono" [title]="original.path ?? original.raw">{{
+              original.name
+            }}</span>
+            <span class="text-muted-foreground">
+              ({{ original.exists ? 'Dateityp wird nicht geöffnet' : 'nicht gefunden' }})</span
+            >
+          }
+          @if (openError(); as message) {
+            <span class="text-destructive ms-2" role="alert">{{ message }}</span>
+          }
+        </p>
+      }
       <div #content class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         @if (loading()) {
           <p class="text-muted-foreground flex items-center gap-2 text-sm">
@@ -101,6 +127,7 @@ export interface SourceRef {
 })
 export class DocumentViewer {
   private readonly api = inject(ApiClient);
+  private readonly backend = inject(BackendService);
   private readonly injector = inject(Injector);
 
   readonly source = input.required<SourceRef>();
@@ -117,6 +144,8 @@ export class DocumentViewer {
     const doc = this.doc();
     return doc ? renderDocument(doc.markdown, doc.links) : '';
   });
+  protected readonly originalSource = computed(() => this.doc()?.source ?? null);
+  protected readonly openError = signal<string | null>(null);
   protected readonly title = computed(
     () => this.doc()?.title ?? this.current().path.split(/[\\/]/).pop() ?? this.current().path,
   );
@@ -153,6 +182,19 @@ export class DocumentViewer {
     this.current.set({ path: decodeURIComponent(href.slice(DOC_LINK_PREFIX.length)) });
   }
 
+  protected async openOriginal(original: DocumentSource): Promise<void> {
+    const target = original.path ?? original.url;
+    if (!target) {
+      return;
+    }
+    this.openError.set(null);
+    try {
+      await this.backend.openSource(target);
+    } catch (err) {
+      this.openError.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   protected async openBacklink(title: string): Promise<void> {
     try {
       const target = await this.api.documentByTitle(title, this.current().path);
@@ -169,6 +211,7 @@ export class DocumentViewer {
     this.error.set(null);
     this.doc.set(null);
     this.backlinks.set([]);
+    this.openError.set(null);
     try {
       const doc = ref.path
         ? await this.api.documentByPath(ref.path)

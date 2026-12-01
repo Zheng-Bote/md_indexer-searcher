@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/entities"
 )
 
@@ -102,6 +103,12 @@ func (r *SearchRepository) DocumentByPath(ctx context.Context, path string) (*en
 	if doc.Links, err = r.resolveLinks(ctx, doc.ID, doc.Path); err != nil {
 		return nil, err
 	}
+	var source string
+	err = r.db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE document_id = ? AND key = ? LIMIT 1", doc.ID, docsource.Key).Scan(&source)
+	if err != nil && err != sql.ErrNoRows {
+		return nil, err
+	}
+	doc.Source = docsource.Resolve(doc.Path, source)
 	return &doc, nil
 }
 

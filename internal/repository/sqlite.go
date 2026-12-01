@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/entities"
 	_ "modernc.org/sqlite"
 )
@@ -411,11 +412,12 @@ func (r *SQLiteRepository) GetDocumentByPath(ctx context.Context, path string) (
 
 func (r *SQLiteRepository) Search(ctx context.Context, query string) ([]entities.SearchResult, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.id, COALESCE(d.path, ''), f.title, snippet(fts_documents, 2, '<b>', '</b>', '...', 64) as snippet, f.rank 
+		SELECT f.id, COALESCE(d.path, ''), f.title, snippet(fts_documents, 2, '<b>', '</b>', '...', 64) as snippet, f.rank,
+			COALESCE((SELECT m.value FROM metadata m WHERE m.document_id = f.id AND m.key = ? LIMIT 1), '')
 		FROM fts_documents f
 		LEFT JOIN documents d ON d.id = f.id
 		WHERE fts_documents MATCH ? 
-		ORDER BY f.rank LIMIT 20`, query)
+		ORDER BY f.rank LIMIT 20`, docsource.Key, query)
 	if err != nil {
 		return nil, err
 	}
@@ -424,9 +426,11 @@ func (r *SQLiteRepository) Search(ctx context.Context, query string) ([]entities
 	var results []entities.SearchResult
 	for rows.Next() {
 		var res entities.SearchResult
-		if err := rows.Scan(&res.DocumentID, &res.Path, &res.Title, &res.Snippet, &res.Rank); err != nil {
+		var source string
+		if err := rows.Scan(&res.DocumentID, &res.Path, &res.Title, &res.Snippet, &res.Rank, &source); err != nil {
 			return nil, err
 		}
+		res.Source = docsource.Resolve(res.Path, source)
 		results = append(results, res)
 	}
 	return results, nil

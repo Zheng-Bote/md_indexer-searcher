@@ -38,6 +38,34 @@ describe('AnswerView', () => {
     expect(el.textContent).toContain('MQTT Broker');
   });
 
+  it('shows the original source file of cited documents in parentheses', () => {
+    const el = render({
+      ...base,
+      answer: 'ok',
+      sources: [
+        {
+          path: '/vault/Microservices.md',
+          source: {
+            raw: '../All_about_Microservices.pdf',
+            name: 'All_about_Microservices.pdf',
+            exists: true,
+            openable: true,
+          },
+        },
+        {
+          path: '/vault/Gone.md',
+          source: { raw: '../Gone.epub', name: 'Gone.epub', exists: false, openable: false },
+        },
+        { path: '/vault/Plain.md' },
+      ],
+    });
+
+    const originals = Array.from(el.querySelectorAll('[data-testid="original-source"]')).map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(originals).toEqual(['(All_about_Microservices.pdf)', '(Gone.epub, nicht gefunden)']);
+  });
+
   it('sanitizes HTML coming from the model', () => {
     const el = render({ ...base, answer: 'ok <img src="x" onerror="alert(1)"><script>alert(2)</script>' });
 

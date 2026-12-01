@@ -46,7 +46,13 @@ export interface SystemInfo {
   os: string;
 }
 
-const IDLE: BackendStatus = { state: 'idle', vault: null, apiBaseUrl: null, message: null, logTail: [] };
+const IDLE: BackendStatus = {
+  state: 'idle',
+  vault: null,
+  apiBaseUrl: null,
+  message: null,
+  logTail: [],
+};
 
 /** Bridge to the Rust sidecar manager running md-indexer and md-api. */
 @Service()
@@ -81,6 +87,14 @@ export class BackendService {
   /** Runs md-indexer for the selected vault and then starts md-api. */
   indexVault(config: BackendConfig & { vault: string }): Promise<void> {
     return invoke('index_vault', { ...config });
+  }
+
+  /**
+   * Opens a document's original source (absolute file path or http(s) URL) with the OS default application.
+   * The Rust side re-checks the file type allowlist and never opens executables.
+   */
+  openSource(target: string): Promise<void> {
+    return invoke('open_source', { target });
   }
 
   /** Opens the GitHub release URL in the system default browser. */

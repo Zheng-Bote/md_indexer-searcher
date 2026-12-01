@@ -25,7 +25,9 @@ paths:
   /api/search:
     get:
       summary: Full-Text Search
-      description: Search documents and sections via SQLite FTS5 BM25 ranking.
+      description: >
+        Search documents and sections via SQLite FTS5 BM25 ranking. Each hit (`document_id`, `path`, `title`,
+        `snippet`, `rank`) carries a `source` object (see `DocumentSource`) when the document declares one.
       parameters:
         - in: query
           name: q
@@ -411,6 +413,42 @@ components:
                   path:
                     type: string
                     example: "/vault/MQTT/README.md"
+            source:
+              $ref: '#/components/schemas/DocumentSource'
+
+    DocumentSource:
+      type: object
+      description: >
+        Original file (PDF, EPUB, ...) or URL the Markdown document was converted from, declared by its
+        `source` frontmatter attribute. Relative paths are resolved against the Markdown file's folder and may
+        point outside the vault. The file is only checked for existence, never read or served by md-api.
+        Omitted when the document has no `source`.
+      required: [raw, name, exists, openable]
+      properties:
+        raw:
+          type: string
+          description: Frontmatter value as written.
+          example: "../All_about_Microservices.pdf"
+        name:
+          type: string
+          description: File name (or URL name) to display.
+          example: "All_about_Microservices.pdf"
+        path:
+          type: string
+          description: Resolved absolute local path; set for file sources.
+          example: "/home/user/All_about_Microservices.pdf"
+        url:
+          type: string
+          description: Set instead of `path` for http(s) sources.
+        exists:
+          type: boolean
+          description: The local file exists (always true for URLs).
+        openable:
+          type: boolean
+          description: >
+            Clients may open the source with the OS default application: an http(s) URL, or an existing file
+            whose type is allowlisted (pdf, epub, mobi, azw, azw3, djvu, doc, docx, odt, rtf, ppt, pptx, odp,
+            html, htm, txt).
 
     AIModelsResponse:
       type: object
@@ -531,6 +569,8 @@ components:
                     example: "Architecture"
                   snippet:
                     type: string
+                  source:
+                    $ref: '#/components/schemas/DocumentSource'
             gaps:
               type: array
               items:
