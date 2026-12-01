@@ -95,7 +95,13 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	}
 
 	if plan.UseVectors && r.vectors != nil {
-		cands, err := r.vectors.Search(ctx, query, r.topKVector)
+		var cands []Candidate
+		var err error
+		if timed, ok := r.vectors.(TimedVectorRetriever); ok {
+			cands, res.Plan.VectorTimings, err = timed.SearchTimed(ctx, query, r.topKVector)
+		} else {
+			cands, err = r.vectors.Search(ctx, query, r.topKVector)
+		}
 		if err != nil {
 			return nil, err
 		}
