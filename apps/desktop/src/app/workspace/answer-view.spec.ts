@@ -123,6 +123,20 @@ describe('AnswerView', () => {
     expect(render({ ...base, answer: 'ok' }).querySelector('[data-testid="usage"]')).toBeNull();
   });
 
+  it('shows the active retrieval scope with its document count', () => {
+    const el = render({
+      ...base,
+      answer: 'ok',
+      plan: { scope: [{ paths: ['docs/adr/**'], tags: ['security'] }, { tags: ['reviewed'] }], scope_documents: 1200 },
+    });
+    expect(el.querySelector('[data-testid="answer-scope"]')?.textContent?.trim()).toBe(
+      'Suchbereich: docs/adr/** #security und #reviewed (1.200 Dokumente)',
+    );
+    const empty = render({ ...base, answer: 'ok', plan: { scope: [{ tags: ['x'] }], scope_documents: 0 } });
+    expect(empty.querySelector('[data-testid="answer-scope"]')?.textContent).toContain('keine Dokumente');
+    expect(render({ ...base, answer: 'ok', plan: {} }).querySelector('[data-testid="answer-scope"]')).toBeNull();
+  });
+
   it('sanitizes HTML coming from the model', () => {
     const el = render({ ...base, answer: 'ok <img src="x" onerror="alert(1)"><script>alert(2)</script>' });
 

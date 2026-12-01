@@ -37,6 +37,8 @@ var (
 	retrieveOnly bool
 	streamOutput bool
 	modeID       string
+	scopePaths   []string
+	scopeTags    []string
 	cfg          = config.DefaultConfig()
 	rootCmd      = &cobra.Command{
 		Use:   "md-ai",
@@ -75,6 +77,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&cfg.JSONOutput, "json", cfg.JSONOutput, "Output response in JSON format")
 	rootCmd.PersistentFlags().BoolVar(&streamOutput, "stream", false, "Stream generated tokens incrementally in text mode")
 	rootCmd.PersistentFlags().StringVar(&modeID, "mode", "", "Mode preset of the prompt collection to answer with (see 'md-ai prompts')")
+	rootCmd.PersistentFlags().StringSliceVar(&scopePaths, "scope-path", nil, "Only use documents below these vault folders or matching these globs (*, ?, **; repeatable or comma-separated)")
+	rootCmd.PersistentFlags().StringSliceVar(&scopeTags, "scope-tag", nil, "Only use documents with one of these tags (repeatable or comma-separated)")
 	rootCmd.PersistentFlags().StringVar(&cfg.PromptsFile, "prompts-file", cfg.PromptsFile, "Prompt collection with modes and question templates (default: ~/.config/md-indexer/prompts.yaml)")
 
 	askCmd.Flags().BoolVar(&retrieveOnly, "retrieve-only", false, "Execute query planning, retrieval, and context budgeting without calling the LLM")
@@ -153,6 +157,13 @@ func initAssistant() (*assistant.Assistant, *sql.DB, error) {
 			return nil, nil, fmt.Errorf("unknown mode %q; list the available modes with 'md-ai prompts'", modeID)
 		}
 		asst.WithDefaultMode(modeID)
+	}
+	if len(scopePaths) > 0 || len(scopeTags) > 0 {
+		s := &model.Scope{Paths: scopePaths, Tags: scopeTags}
+		if err := assistant.ValidateScope(s); err != nil {
+			return nil, nil, err
+		}
+		asst.WithDefaultScope(s)
 	}
 	return asst, db, nil
 }
@@ -472,7 +483,7 @@ func runStreamingAsk(ctx context.Context, asst *assistant.Assistant, question st
 		session,
 		func(plan *model.RetrievalPlanInfo, blocks int) {
 			if plan != nil {
-				fmt.Printf("[Plan: %s | Context blocks: %d]\n\n", plan.QueryType, blocks)
+				fmt.Printf("[Plan: %s | Context blocks: %d%s]\n\n", plan.QueryType, blocks, scopeSuffix(plan))
 			}
 		},
 		func(token string) {
@@ -492,6 +503,30 @@ func runStreamingAsk(ctx context.Context, asst *assistant.Assistant, question st
 func printFormattedAnswer(ans *model.Answer) {
 	fmt.Printf("%s\n", ans.Answer)
 	printSourcesAndGaps(ans)
+	if s := scopeSuffix(ans.Plan); s != "" {
+		fmt.Printf("\n%s\n", strings.TrimPrefix(s, " | "))
+	}
+}
+
+// scopeSuffix renders the active retrieval scope of a plan, e.g. " | Scope: docs/adr/** #security (12 documents)".
+func scopeSuffix(plan *model.RetrievalPlanInfo) string {
+	if plan == nil || len(plan.Scope) == 0 {
+		return ""
+	}
+	var parts []string
+	for _, sc := range plan.Scope {
+		var items []string
+		items = append(items, sc.Paths...)
+		for _, t := range sc.Tags {
+			items = append(items, "#"+t)
+		}
+		parts = append(parts, strings.Join(items, " "))
+	}
+	line := " | Scope: " + strings.Join(parts, " AND ")
+	if plan.ScopeDocuments != nil {
+		line += fmt.Sprintf(" (%d documents)", *plan.ScopeDocuments)
+	}
+	return line
 }
 
 // sourceSuffix renders the original source of a cited document as " (name)"; missing files are marked.

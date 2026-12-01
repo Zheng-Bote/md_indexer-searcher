@@ -95,7 +95,7 @@ func TestTopK_MatchesBruteForce(t *testing.T) {
 	sort.Slice(want, func(i, j int) bool { return want[i].score > want[j].score })
 	want = want[:k]
 
-	got := topK(vecs, q, 0.1, k)
+	got := topK(vecs, q, 0.1, k, nil)
 	if len(got) != k {
 		t.Fatalf("got %d results, want %d", len(got), k)
 	}
@@ -120,6 +120,6 @@ func BenchmarkTopK(b *testing.B) {
 	q := unitVector(vecs[0].vec)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		topK(vecs, q, 0.55, 37)
+		topK(vecs, q, 0.55, 37, nil)
 	}
 }

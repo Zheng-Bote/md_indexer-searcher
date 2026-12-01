@@ -179,7 +179,7 @@ func TestRetrieverFocus(t *testing.T) {
 			r.vectors = fakeVectors{}
 		}
 		info := &model.RetrievalPlanInfo{}
-		kept, extra, err := r.focus(context.Background(), fused, Terms(query), plan, model.IntentSearch, info)
+		kept, extra, err := r.focus(context.Background(), fused, Terms(query), plan, model.IntentSearch, info, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -100,3 +100,35 @@ func TestBuildPromptWithMode(t *testing.T) {
 		t.Error("an empty mode must not change the prompt")
 	}
 }
+
+func TestLoadPresets_Scope(t *testing.T) {
+	path := writePresets(t, `
+prompts:
+  - id: adr-review
+    label: "ADR prüfen"
+    kind: mode
+    system_append: "Highlight rationale."
+    scope:
+      paths: ["docs/adr/**"]
+      tags: [security]
+  - {id: empty-scope, label: "x", kind: mode, system_append: "x", scope: {paths: []}}
+  - {id: bad-glob, label: "x", kind: mode, system_append: "x", scope: {paths: ["docs/[ab]"]}}
+  - {id: template-scope, label: "x", kind: template, template: "x", scope: {tags: [a]}}
+`)
+	c, err := LoadPresets(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode, ok := c.Mode("adr-review")
+	if !ok || mode.Scope == nil || mode.Scope.Paths[0] != "docs/adr/**" || mode.Scope.Tags[0] != "security" {
+		t.Fatalf("scope not loaded: %+v", mode)
+	}
+	if len(c.Presets) != 1 || len(c.Errors) != 3 {
+		t.Fatalf("expected 1 valid preset and 3 errors, got %+v / %v", c.Presets, c.Errors)
+	}
+	for _, want := range []string{"scope needs paths or tags", "only *, ** and ?", "only supported for modes"} {
+		if !strings.Contains(strings.Join(c.Errors, "\n"), want) {
+			t.Errorf("errors do not mention %q: %v", want, c.Errors)
+		}
+	}
+}

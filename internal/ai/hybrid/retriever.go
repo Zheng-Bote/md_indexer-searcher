@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/md-indexer/internal/ai/model"
+	"github.com/md-indexer/internal/ai/scope"
 )
 
 const (
@@ -34,6 +35,14 @@ type Retriever struct {
 	topKVector int
 	// documents enables focus documents (outline and further sections); nil disables them.
 	documents DocumentStore
+	// scopes resolves retrieval scopes; nil rejects scoped requests.
+	scopes ScopeResolver
+}
+
+// WithScopes enables scoped retrieval (RetrieveScoped).
+func (r *Retriever) WithScopes(s ScopeResolver) *Retriever {
+	r.scopes = s
+	return r
 }
 
 // WithDocuments enables focus documents: the documents a question is clearly about contribute an
@@ -58,11 +67,19 @@ func NewRetriever(planner *Planner, fts FTSRetriever, entities EntityRetriever, 
 // NewSQLiteRetriever creates a Retriever backed by knowledge.db; vectors may be nil.
 func NewSQLiteRetriever(db *sql.DB, maxGraphDepth int, vectors VectorRetriever, weights Weights, topK, topKVector int) *Retriever {
 	return NewRetriever(NewPlanner(maxGraphDepth), NewSQLiteFTS(db), NewSQLiteEntities(db), NewSQLiteGraph(db), vectors, weights, topK, topKVector).
-		WithDocuments(NewSQLiteDocuments(db))
+		WithDocuments(NewSQLiteDocuments(db)).
+		WithScopes(NewSQLiteScopes(db))
 }
 
 // Retrieve returns fused evidence for the query in the md-ai retrieval model.
 func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Intent) (*model.RetrievalResult, error) {
+	return r.RetrieveScoped(ctx, query, intent, nil)
+}
+
+// RetrieveScoped is Retrieve restricted to the documents inside all scopes: every source (full text,
+// vectors, entities, graph, focus documents) only contributes documents of the scope, before fusion
+// and context budgeting. Empty scopes do not restrict anything.
+func (r *Retriever) RetrieveScoped(ctx context.Context, query string, intent model.Intent, scopes []model.Scope) (*model.RetrievalResult, error) {
 	plan := r.planner.Plan(query, intent)
 	res := &model.RetrievalResult{
 		Query:  query,
@@ -80,6 +97,14 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 		Entities:  make([]model.EntityMatch, 0),
 		Relations: make([]model.EntityRelationMatch, 0),
 	}
+	filter, err := r.resolveScope(ctx, scopes, res.Plan)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil && filter.Len() == 0 {
+		// Nothing inside the scope: no evidence, so the answer reports insufficient information.
+		return res, nil
+	}
 	terms := Terms(query)
 	if len(terms) == 0 {
 		return res, nil
@@ -88,17 +113,25 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	lists := make(map[string][]Candidate)
 
 	if plan.UseFTS {
-		cands, err := r.fts.Search(ctx, terms, r.topK)
+		var cands []Candidate
+		var err error
+		if scoped, ok := r.fts.(ScopedFTSRetriever); ok && filter != nil {
+			cands, err = scoped.SearchIn(ctx, terms, r.topK, filter)
+		} else {
+			cands, err = r.fts.Search(ctx, terms, r.topK)
+		}
 		if err != nil {
 			return nil, err
 		}
-		lists[SourceFTS] = cands
+		lists[SourceFTS] = filter.filterCandidates(cands)
 	}
 
 	if plan.UseVectors && r.vectors != nil {
 		var cands []Candidate
 		var err error
-		if timed, ok := r.vectors.(TimedVectorRetriever); ok {
+		if scoped, ok := r.vectors.(ScopedVectorRetriever); ok && filter != nil {
+			cands, res.Plan.VectorTimings, err = scoped.SearchTimedIn(ctx, query, r.topKVector, filter)
+		} else if timed, ok := r.vectors.(TimedVectorRetriever); ok {
 			cands, res.Plan.VectorTimings, err = timed.SearchTimed(ctx, query, r.topKVector)
 		} else {
 			cands, err = r.vectors.Search(ctx, query, r.topKVector)
@@ -106,13 +139,16 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 		if err != nil {
 			return nil, err
 		}
-		lists[SourceVector] = cands
+		lists[SourceVector] = filter.filterCandidates(cands)
 	}
 
 	if plan.UseEntities {
 		er, err := r.entities.Find(ctx, query)
 		if err != nil {
 			return nil, err
+		}
+		if filter != nil {
+			er = filter.filterEntities(er)
 		}
 		lists[SourceEntity] = er.Candidates
 		res.Entities = append(res.Entities, er.Entities...)
@@ -124,12 +160,18 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	if plan.UseGraph && plan.GraphDepth > 0 {
 		seeds := topDocuments(maxGraphSeeds, lists[SourceEntity], lists[SourceFTS], lists[SourceVector])
 		start := time.Now()
-		gr, err := r.graph.Expand(ctx, seeds, plan.GraphDepth, r.topK)
+		var gr *GraphResult
+		var err error
+		if scoped, ok := r.graph.(ScopedGraphRetriever); ok && filter != nil {
+			gr, err = scoped.ExpandIn(ctx, seeds, plan.GraphDepth, r.topK, filter)
+		} else {
+			gr, err = r.graph.Expand(ctx, seeds, plan.GraphDepth, r.topK)
+		}
 		if err != nil {
 			return nil, err
 		}
 		res.Plan.GraphMs = time.Since(start).Milliseconds()
-		lists[SourceGraph] = gr.Candidates
+		lists[SourceGraph] = filter.filterCandidates(gr.Candidates)
 		chains = gr.Chains
 	}
 
@@ -139,7 +181,7 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	var extra []model.DocumentSnippet
 	if r.documents != nil {
 		var err error
-		if fused, extra, err = r.focus(ctx, fused, terms, plan, intent, res.Plan); err != nil {
+		if fused, extra, err = r.focus(ctx, fused, terms, plan, intent, res.Plan, filter); err != nil {
 			return nil, err
 		}
 	}
@@ -160,13 +202,45 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 	return res, nil
 }
 
+// resolveScope resolves the non-empty scopes to a filter and records them in info; nil means unscoped.
+func (r *Retriever) resolveScope(ctx context.Context, scopes []model.Scope, info *model.RetrievalPlanInfo) (*ScopeFilter, error) {
+	var active []model.Scope
+	for _, s := range scopes {
+		if s = scope.Normalize(s); !s.Empty() {
+			active = append(active, s)
+		}
+	}
+	if len(active) == 0 {
+		return nil, nil
+	}
+	if r.scopes == nil {
+		return nil, fmt.Errorf("retrieval scopes are not supported by this retriever")
+	}
+	filter, err := r.scopes.Resolve(ctx, active)
+	if err != nil {
+		return nil, err
+	}
+	n := filter.Len()
+	info.Scope, info.ScopeDocuments = active, &n
+	return filter, nil
+}
+
 // focus selects focus documents, drops weak sections of other documents, and returns an outline plus
 // the remaining sections of each focus document as extra snippets. info records the result.
-func (r *Retriever) focus(ctx context.Context, fused []Candidate, terms []string, plan RetrievalPlan, intent model.Intent, info *model.RetrievalPlanInfo) ([]Candidate, []model.DocumentSnippet, error) {
+func (r *Retriever) focus(ctx context.Context, fused []Candidate, terms []string, plan RetrievalPlan, intent model.Intent, info *model.RetrievalPlanInfo, filter *ScopeFilter) ([]Candidate, []model.DocumentSnippet, error) {
 	vectorsRan := plan.UseVectors && r.vectors != nil
 	titles, err := r.documents.Titles(ctx)
 	if err != nil {
 		return nil, nil, err
+	}
+	if filter != nil {
+		inScope := titles[:0:0]
+		for _, t := range titles {
+			if filter.Allows(t.ID) {
+				inScope = append(inScope, t)
+			}
+		}
+		titles = inScope
 	}
 	preferADR := plan.QueryType == QueryArchitecture || intent == model.IntentADR
 	focusDocs := selectFocus(fused, titles, terms, preferADR)

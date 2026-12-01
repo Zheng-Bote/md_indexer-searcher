@@ -6,7 +6,7 @@ import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { marked } from 'marked';
-import { Answer, SourceCitation, Usage } from '../core/api.types';
+import { Answer, RetrievalScope, SourceCitation, Usage } from '../core/api.types';
 import { providerLabel } from './model-options';
 
 @Component({
@@ -91,6 +91,9 @@ import { providerLabel } from './model-options';
         @if (usage(); as line) {
           <p class="text-muted-foreground text-xs" data-testid="usage">{{ line }}</p>
         }
+        @if (scope(); as line) {
+          <p class="text-muted-foreground text-xs" data-testid="answer-scope">{{ line }}</p>
+        }
 
         @if (gaps().length > 0) {
           <div>
@@ -121,6 +124,17 @@ export class AnswerView {
   protected readonly gaps = computed(() => this.answer().gaps ?? []);
   protected readonly unverified = computed(() => this.answer().citation_check?.unverified ?? []);
   protected readonly usage = computed(() => formatUsage(this.answer().usage));
+  protected readonly scope = computed(() => {
+    const plan = this.answer().plan;
+    const text = formatScopes(plan?.scope);
+    if (!text) {
+      return null;
+    }
+    const count = plan?.scope_documents;
+    return count === undefined
+      ? `Suchbereich: ${text}`
+      : `Suchbereich: ${text} (${documentCount(count)})`;
+  });
   protected readonly duration = computed(() => formatDuration(this.durationMs() ?? 0));
   protected readonly origin = computed(() => {
     const a = this.answer();
@@ -189,4 +203,21 @@ export function formatDuration(ms: number): string {
   const totalSeconds = Math.round(ms / 1000);
   const seconds = totalSeconds % 60;
   return `${Math.floor(totalSeconds / 60)}:${seconds.toString().padStart(2, '0')}`;
+}
+
+/** Renders scopes as e.g. `docs/adr/** #security und #reviewed`; null when nothing is restricted. */
+export function formatScopes(
+  scopes: (RetrievalScope | null | undefined)[] | null | undefined,
+): string | null {
+  const parts = (scopes ?? [])
+    .map((s) => [...(s?.paths ?? []), ...(s?.tags ?? []).map((t) => `#${t}`)].join(' '))
+    .filter((p) => p.length > 0);
+  return parts.length > 0 ? parts.join(' und ') : null;
+}
+
+function documentCount(n: number): string {
+  if (n === 0) {
+    return 'keine Dokumente';
+  }
+  return n === 1 ? '1 Dokument' : `${n.toLocaleString('de-DE')} Dokumente`;
 }

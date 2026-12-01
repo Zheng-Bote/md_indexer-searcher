@@ -243,6 +243,26 @@ paths:
                     (after the grounding rules, which it cannot override). Unknown ids return 400. Also
                     accepted by `/api/ai/ask/stream`.
                   example: "adr-review"
+                scope:
+                  type: object
+                  description: >
+                    Restricts retrieval to part of the vault (full text, vectors, entities, graph and focus
+                    documents). `paths` are vault-relative globs (`*`, `?`, `**`; a pattern without
+                    wildcards names a folder or file) matched at a folder boundary of the document path;
+                    `tags` are tag names without `#`. Any path and any tag may match; with both set, a
+                    document must match both. With a mode scope, documents must match both scopes.
+                    Invalid patterns return 400. Also accepted by `/api/ai/ask/stream`.
+                  properties:
+                    paths:
+                      type: array
+                      items:
+                        type: string
+                      example: ["docs/adr/**"]
+                    tags:
+                      type: array
+                      items:
+                        type: string
+                      example: ["security"]
       responses:
         '200':
           description: Grounded answer with citations and detected knowledge gaps
@@ -321,6 +341,18 @@ paths:
                               items:
                                 type: string
                               example: ["topic"]
+                            scope:
+                              type: object
+                              description: Modes only; retrieval scope while the mode is active (see `scope` of `POST /api/ai/ask`).
+                              properties:
+                                paths:
+                                  type: array
+                                  items:
+                                    type: string
+                                tags:
+                                  type: array
+                                  items:
+                                    type: string
                             source:
                               type: string
                               enum: [global]
@@ -651,6 +683,23 @@ components:
                   description: >
                     Documents the question is about (their title shares the most query terms). Their
                     outline (all headings) and further sections follow the top sections in the context.
+                scope:
+                  type: array
+                  description: Active retrieval scopes (of the mode and of the request); a document must match all.
+                  items:
+                    type: object
+                    properties:
+                      paths:
+                        type: array
+                        items:
+                          type: string
+                      tags:
+                        type: array
+                        items:
+                          type: string
+                scope_documents:
+                  type: integer
+                  description: Number of documents inside the scope (only with an active scope; 0 means nothing matched).
                 filtered:
                   type: integer
                   description: >

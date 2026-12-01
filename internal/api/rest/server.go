@@ -65,10 +65,11 @@ func (s *Server) WithModelLister(l provider.ModelLister, active ActiveModels) *S
 func respondAskError(w http.ResponseWriter, err error) {
 	var unknown *provider.ErrUnknownModel
 	var unknownMode *assistant.ErrUnknownMode
+	var invalidScope *assistant.ErrInvalidScope
 	var perr *provider.Error
 	status, kind := http.StatusInternalServerError, ""
 	switch {
-	case errors.As(err, &unknown), errors.As(err, &unknownMode):
+	case errors.As(err, &unknown), errors.As(err, &unknownMode), errors.As(err, &invalidScope), errors.Is(err, assistant.ErrScopeUnsupported):
 		status = http.StatusBadRequest
 	case errors.As(err, &perr):
 		status, kind = http.StatusBadGateway, perr.Kind
@@ -181,13 +182,15 @@ func (s *Server) Handler() http.Handler {
 			MaxContextTokens int `json:"max_context_tokens,omitempty"`
 			// ModeID selects a mode preset of GET /api/ai/prompts.
 			ModeID string `json:"mode_id,omitempty"`
+			// Scope restricts retrieval (paths/tags); with a mode scope, documents must match both.
+			Scope *model.Scope `json:"scope,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
 			return
 		}
 		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
-			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID}, nil, nil)
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID, Scope: req.Scope}, nil, nil)
 		if err != nil {
 			respondAskError(w, err)
 			return
@@ -207,12 +210,18 @@ func (s *Server) Handler() http.Handler {
 			MaxContextTokens int `json:"max_context_tokens,omitempty"`
 			// ModeID selects a mode preset of GET /api/ai/prompts.
 			ModeID string `json:"mode_id,omitempty"`
+			// Scope restricts retrieval (paths/tags); with a mode scope, documents must match both.
+			Scope *model.Scope `json:"scope,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Question == "" {
 			http.Error(w, `{"success":false,"error":"invalid question payload"}`, http.StatusBadRequest)
 			return
 		}
-		// Reject an unknown mode with 400 before the event stream starts.
+		// Reject an invalid scope or unknown mode with 400 before the event stream starts.
+		if err := assistant.ValidateScope(req.Scope); err != nil {
+			respondAskError(w, err)
+			return
+		}
 		if req.ModeID != "" {
 			if presets, err := s.assistant.Presets(); err == nil {
 				if _, ok := presets.Mode(req.ModeID); !ok {
@@ -239,7 +248,7 @@ func (s *Server) Handler() http.Handler {
 		}
 
 		ans, err := s.assistant.AskModelWith(r.Context(), req.Question, nil, req.Model,
-			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID}, func(token string) {
+			assistant.AskOptions{ContextTokens: req.MaxContextTokens, ModeID: req.ModeID, Scope: req.Scope}, func(token string) {
 				if token != "" {
 					writeEvent(map[string]interface{}{"type": "token", "token": token})
 				}

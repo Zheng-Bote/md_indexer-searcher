@@ -67,6 +67,11 @@ type GraphRetriever interface {
 	Expand(ctx context.Context, seedDocIDs []string, depth, limit int) (*GraphResult, error)
 }
 
+// ScopedGraphRetriever is a GraphRetriever that never enters documents outside a scope.
+type ScopedGraphRetriever interface {
+	ExpandIn(ctx context.Context, seedDocIDs []string, depth, limit int, scope *ScopeFilter) (*GraphResult, error)
+}
+
 // SQLiteGraph walks wikilinks, entity relations (both directions) and shared tags.
 type SQLiteGraph struct {
 	db *sql.DB
@@ -93,6 +98,12 @@ type graphNode struct {
 // Expand runs a beam-limited weighted BFS from the seeds. A node's GraphScore is the best product of edge
 // weights over all paths of at most depth hops; its reasoning chain is that best path.
 func (g *SQLiteGraph) Expand(ctx context.Context, seedDocIDs []string, depth, limit int) (*GraphResult, error) {
+	return g.ExpandIn(ctx, seedDocIDs, depth, limit, nil)
+}
+
+// ExpandIn is Expand restricted to the documents of scope: the walk neither reaches nor passes through
+// documents outside it (nil: no restriction).
+func (g *SQLiteGraph) ExpandIn(ctx context.Context, seedDocIDs []string, depth, limit int, scope *ScopeFilter) (*GraphResult, error) {
 	res := &GraphResult{Chains: make(map[string]model.ReasoningChain)}
 	if len(seedDocIDs) == 0 || depth < 1 {
 		return res, nil
@@ -125,7 +136,7 @@ func (g *SQLiteGraph) Expand(ctx context.Context, seedDocIDs []string, depth, li
 			// Edges are undirected for traversal; the stored direction is kept for the chain.
 			for _, step := range [][2]string{{e.source, e.target}, {e.target, e.source}} {
 				from, to := step[0], step[1]
-				if !inFrontier[from] || seeds[to] {
+				if !inFrontier[from] || seeds[to] || !scope.Allows(to) {
 					continue
 				}
 				score := nodes[from].score * e.weight

@@ -6,6 +6,7 @@ package assistant
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/ai/reasoning"
 	"github.com/md-indexer/internal/ai/retriever"
+	"github.com/md-indexer/internal/ai/scope"
 	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/embedding"
 )
@@ -31,6 +33,34 @@ import (
 // Retriever fetches evidence for a classified question.
 type Retriever interface {
 	Retrieve(ctx context.Context, query string, intent model.Intent) (*model.RetrievalResult, error)
+}
+
+// ScopedRetriever is a Retriever that can restrict retrieval to scopes (the hybrid retriever).
+type ScopedRetriever interface {
+	RetrieveScoped(ctx context.Context, query string, intent model.Intent, scopes []model.Scope) (*model.RetrievalResult, error)
+}
+
+// ErrScopeUnsupported is returned for a scoped request when the configured retriever cannot scope.
+var ErrScopeUnsupported = errors.New("retrieval scopes need the hybrid retriever")
+
+// ErrInvalidScope is returned for a request scope with an invalid path pattern.
+type ErrInvalidScope struct{ Err error }
+
+func (e *ErrInvalidScope) Error() string {
+	return "invalid scope: " + e.Err.Error()
+}
+
+func (e *ErrInvalidScope) Unwrap() error { return e.Err }
+
+// ValidateScope checks a request scope; an empty or nil scope is valid (no restriction).
+func ValidateScope(s *model.Scope) error {
+	if s.Empty() {
+		return nil
+	}
+	if err := scope.Validate(*s); err != nil {
+		return &ErrInvalidScope{Err: err}
+	}
+	return nil
 }
 
 // NewRetriever creates the retriever selected by cfg.Retriever on a read-only knowledge.db connection.
@@ -68,6 +98,8 @@ type Assistant struct {
 	// promptsPath is the prompt collection file; defaultMode is applied when a request names no mode.
 	promptsPath string
 	defaultMode string
+	// defaultScope applies to requests without a scope of their own (md-ai --scope-path/--scope-tag).
+	defaultScope *model.Scope
 	// reasoningModels remembers "provider/model" keys of models that emitted reasoning although
 	// thinking is disabled; their streams are withheld until the reasoning ends.
 	reasoningModels sync.Map
@@ -200,6 +232,9 @@ type AskOptions struct {
 	ContextTokens int
 	// ModeID selects a mode preset of the prompt collection; empty uses the default mode, if any.
 	ModeID string
+	// Scope restricts retrieval for this request; with a mode scope, documents must match both.
+	// Nil uses the default scope, if any.
+	Scope *model.Scope
 }
 
 // ErrUnknownMode is returned when a requested mode is not a mode preset of the prompt collection.
@@ -229,23 +264,58 @@ func (a *Assistant) WithDefaultMode(id string) *Assistant {
 	return a
 }
 
-// modeInstructions returns the system prompt addition of the requested or default mode.
-func (a *Assistant) modeInstructions(id string) (string, error) {
+// WithDefaultScope restricts retrieval of requests without a scope of their own (e.g. md-ai --scope-path).
+func (a *Assistant) WithDefaultScope(s *model.Scope) *Assistant {
+	if s.Empty() {
+		s = nil
+	}
+	a.defaultScope = s
+	return a
+}
+
+// mode returns the system prompt addition and the scope of the requested or default mode.
+func (a *Assistant) mode(id string) (string, *model.Scope, error) {
 	if id == "" {
 		id = a.defaultMode
 	}
 	if id == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	presets, err := a.Presets()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	mode, ok := presets.Mode(id)
 	if !ok {
-		return "", &ErrUnknownMode{ID: id}
+		return "", nil, &ErrUnknownMode{ID: id}
 	}
-	return mode.SystemAppend, nil
+	return mode.SystemAppend, mode.Scope, nil
+}
+
+// scopes combines the scope of the mode with the request scope (or the default scope).
+func (a *Assistant) scopes(modeScope, requestScope *model.Scope) []model.Scope {
+	if requestScope.Empty() {
+		requestScope = a.defaultScope
+	}
+	var out []model.Scope
+	for _, s := range []*model.Scope{modeScope, requestScope} {
+		if !s.Empty() {
+			out = append(out, *s)
+		}
+	}
+	return out
+}
+
+// retrieve runs retrieval, scoped when scopes are given.
+func (a *Assistant) retrieve(ctx context.Context, query string, intent model.Intent, scopes []model.Scope) (*model.RetrievalResult, error) {
+	if len(scopes) == 0 {
+		return a.retriever.Retrieve(ctx, query, intent)
+	}
+	scoped, ok := a.retriever.(ScopedRetriever)
+	if !ok {
+		return nil, ErrScopeUnsupported
+	}
+	return scoped.RetrieveScoped(ctx, query, intent, scopes)
 }
 
 // minRequestContextTokens and maxRequestContextTokens bound a client-chosen context budget.
@@ -357,10 +427,14 @@ func (a *Assistant) ask(
 	if err != nil {
 		return nil, err
 	}
-	modeText, err := a.modeInstructions(opts.ModeID)
+	modeText, modeScope, err := a.mode(opts.ModeID)
 	if err != nil {
 		return nil, err
 	}
+	if err := ValidateScope(opts.Scope); err != nil {
+		return nil, err
+	}
+	scopes := a.scopes(modeScope, opts.Scope)
 	if opts.ContextTokens > 0 && tgt.locality == model.LocalityLocal && !a.cfg.MaxContextTokensConfigured {
 		tgt.builder = contextbuilder.NewContextBuilder(min(max(opts.ContextTokens, minRequestContextTokens), maxRequestContextTokens))
 	}
@@ -378,7 +452,7 @@ func (a *Assistant) ask(
 	}
 
 	// 2. Retrieve knowledge
-	retrievalRes, err := a.retriever.Retrieve(ctx, retrievalQuery, intent)
+	retrievalRes, err := a.retrieve(ctx, retrievalQuery, intent, scopes)
 	if err != nil {
 		return nil, fmt.Errorf("retrieval failed: %w", err)
 	}
@@ -486,7 +560,11 @@ func (a *Assistant) ask(
 // without calling the LLM provider. Useful for fast (<50 ms) retrieval inspection and debugging.
 func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.Answer, error) {
 	intent := a.classifier.Classify(question)
-	retrievalRes, err := a.retriever.Retrieve(ctx, question, intent)
+	_, modeScope, err := a.mode("")
+	if err != nil {
+		return nil, err
+	}
+	retrievalRes, err := a.retrieve(ctx, question, intent, a.scopes(modeScope, nil))
 	if err != nil {
 		return nil, fmt.Errorf("retrieval failed: %w", err)
 	}

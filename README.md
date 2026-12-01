@@ -230,7 +230,7 @@ make api-run
 - `POST /api/ai/ask`: Grounded AI answer (requires `-ai`); optional `model: {provider, name}` selects the answering model, provider failures return `502` with `error_kind`; `usage` reports prompt/output tokens, context budget use (`context_tokens` / `context_budget`, `context_truncated`) and, for priced cloud models, `estimated_cost`; each source has a `status` (`verified`, `path_only`, `context`), and `citation_check` reports citations of documents that were not in the context (`unverified`, removed from the sources)
 - `POST /api/ai/ask/stream`: Server-Sent Events (`text/event-stream`) variant of `/api/ai/ask` streaming `token`, `reset`, `done`, and `error` events; `reset` tells the client to discard the tokens received so far because they were model reasoning (models that ignore `think: false` and end their reasoning with `</think>`)
 - `POST /api/ai/models/test`: Connectivity, credential, and latency (`duration_ms`) probe for the selected answer model without vault context
-- `GET /api/ai/prompts`: Prompt collection (answer modes and question templates) from `~/.config/md-indexer/prompts.yaml` (see `docs/prompts.example.yaml`), read on every request; `POST /api/ai/ask` and `/api/ai/ask/stream` accept `mode_id` to answer in a mode
+- `GET /api/ai/prompts`: Prompt collection (answer modes and question templates) from `~/.config/md-indexer/prompts.yaml` (see `docs/prompts.example.yaml`), read on every request; `POST /api/ai/ask` and `/api/ai/ask/stream` accept `mode_id` to answer in a mode and `scope` (`{"paths": ["docs/adr/**"], "tags": ["security"]}`) to search only part of the vault; modes can define a scope as well
 - `GET /api/ai/models`: Local Ollama models (classified as generation/embedding/both from Ollama's capabilities and as local/cloud, with parameter size) plus the configured cloud models, and the default generation/embedding model (requires `-ai`); local models currently loaded in memory carry `loaded: true`; if Ollama is unreachable, only the cloud models are returned together with `local_error`
 
 `md-api` listens on `127.0.0.1` by default and sends no CORS headers, so neither other machines nor web pages in your browser can read the vault through it. Use `-host 0.0.0.0` (or a specific interface address) only if you need network access: there is no authentication, and the server logs a warning. `md-indexer` accepts the same flag; its own HTTP server only answers `/health` (readiness after the initial index), queries go through `md-api`.
@@ -376,6 +376,9 @@ Sources:
 
 # Stream generated tokens live on CPU
 ./bin/md-ai ask "How does the authentication flow work?" --db knowledge.db --stream
+
+# Search only part of the vault: folders/globs (vault-relative, *, ?, **) and/or tags
+./bin/md-ai ask "Which decisions concern security?" --db knowledge.db --scope-path "docs/adr/**" --scope-tag security
 
 # Audit all indexed Service, Component, and Pipeline entities for documentation gaps
 ./bin/md-ai gaps --db knowledge.db

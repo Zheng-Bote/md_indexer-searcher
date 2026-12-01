@@ -29,6 +29,11 @@ type TimedVectorRetriever interface {
 	SearchTimed(ctx context.Context, query string, limit int) ([]Candidate, *model.VectorTimings, error)
 }
 
+// ScopedVectorRetriever is a TimedVectorRetriever that scores only the sections of a scope.
+type ScopedVectorRetriever interface {
+	SearchTimedIn(ctx context.Context, query string, limit int, scope *ScopeFilter) ([]Candidate, *model.VectorTimings, error)
+}
+
 // cachedEmbedding is a stored section embedding scaled to unit length, so that the dot product with a
 // unit-length query is the cosine similarity.
 type cachedEmbedding struct {
@@ -73,6 +78,21 @@ func (v *SQLiteVectors) Search(ctx context.Context, query string, limit int) ([]
 
 // SearchTimed is Search with a breakdown of embedding, loading and scoring time.
 func (v *SQLiteVectors) SearchTimed(ctx context.Context, query string, limit int) ([]Candidate, *model.VectorTimings, error) {
+	return v.SearchTimedIn(ctx, query, limit, nil)
+}
+
+// SearchTimedIn is SearchTimed restricted to the sections of the documents in scope (nil: all).
+func (v *SQLiteVectors) SearchTimedIn(ctx context.Context, query string, limit int, scope *ScopeFilter) ([]Candidate, *model.VectorTimings, error) {
+	var allow map[string]bool
+	if scope != nil {
+		var err error
+		if allow, err = v.scopeSections(ctx, scope); err != nil {
+			return nil, nil, err
+		}
+		if len(allow) == 0 {
+			return nil, &model.VectorTimings{}, nil
+		}
+	}
 	timings := &model.VectorTimings{}
 	embModel := v.embedder.Model()
 	var count int
@@ -109,7 +129,7 @@ func (v *SQLiteVectors) SearchTimed(ctx context.Context, query string, limit int
 	var cands []Candidate
 	for k := limit + max(limit/2, 5); ; k *= 2 {
 		start = time.Now()
-		scored := topK(cached, unit, v.minScore, k)
+		scored := topK(cached, unit, v.minScore, k, allow)
 		timings.ScoreMs += time.Since(start).Milliseconds()
 		if cands, err = v.load(ctx, scored); err != nil {
 			return nil, nil, err
@@ -238,8 +258,9 @@ func dot(a, b []float32) float32 {
 }
 
 // topK scores all vectors against the unit query in parallel and returns the k best at or above
-// minScore, best first. Vectors of another dimension are skipped.
-func topK(vecs []cachedEmbedding, q []float32, minScore float64, k int) []scoredSection {
+// minScore, best first. Vectors of another dimension are skipped, and so are sections missing from
+// allow unless allow is nil.
+func topK(vecs []cachedEmbedding, q []float32, minScore float64, k int, allow map[string]bool) []scoredSection {
 	workers := min(runtime.GOMAXPROCS(0), max(1, len(vecs)/2048))
 	chunk := (len(vecs) + workers - 1) / workers
 	results := make([][]scoredSection, workers)
@@ -254,7 +275,7 @@ func topK(vecs []cachedEmbedding, q []float32, minScore float64, k int) []scored
 			defer wg.Done()
 			h := &scoreHeap{}
 			for _, ce := range vecs[lo:hi] {
-				if len(ce.vec) != len(q) {
+				if len(ce.vec) != len(q) || (allow != nil && !allow[ce.sectionID]) {
 					continue
 				}
 				s := float64(dot(q, ce.vec))
@@ -301,6 +322,24 @@ func (h *scoreHeap) Pop() any {
 	x := old[len(old)-1]
 	*h = old[:len(old)-1]
 	return x
+}
+
+// scopeSections returns the IDs of the sections of the documents in scope.
+func (v *SQLiteVectors) scopeSections(ctx context.Context, scope *ScopeFilter) (map[string]bool, error) {
+	rows, err := v.db.QueryContext(ctx, `SELECT id FROM sections WHERE document_id IN (SELECT value FROM json_each(?))`, scope.docJSON)
+	if err != nil {
+		return nil, fmt.Errorf("vector scope: %w", err)
+	}
+	defer rows.Close()
+	allow := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("vector scope scan: %w", err)
+		}
+		allow[id] = true
+	}
+	return allow, rows.Err()
 }
 
 // load fetches section details for the scored IDs, keeping score order.
