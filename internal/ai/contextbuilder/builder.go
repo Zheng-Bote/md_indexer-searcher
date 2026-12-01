@@ -164,8 +164,9 @@ func (b *ContextBuilder) BuildContextStats(res *model.RetrievalResult) ([]model.
 	var budgeted []model.ContextBlock
 	currentTokens := 0
 	for _, block := range blocks {
+		// Skip blocks that do not fit; smaller later blocks may still use the remaining budget.
 		if currentTokens+block.Tokens > b.maxTokens {
-			break
+			continue
 		}
 		budgeted = append(budgeted, block)
 		currentTokens += block.Tokens

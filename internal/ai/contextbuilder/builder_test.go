@@ -148,3 +148,15 @@ func TestContextBuilder_ArchitectureAndSecretRedaction(t *testing.T) {
 		t.Errorf("expected OLLAMA_API_KEY=[REDACTED], got:\n%s", formatted)
 	}
 }
+
+func TestContextBuilder_SkipsOversizedBlock(t *testing.T) {
+	huge := strings.Repeat("Heading line\n", 3000)
+	res := &model.RetrievalResult{Snippets: []model.DocumentSnippet{
+		{DocumentPath: "book.md", Title: "Book", Content: huge, Score: 1, Strategy: "outline"},
+		{DocumentPath: "book.md", Title: "Book", SectionTitle: "24.3 vfork", Content: "vfork shares memory with the parent.", Score: 0.5, Strategy: "fts"},
+	}}
+	blocks, stats := NewContextBuilder(500).BuildContextStats(res)
+	if len(blocks) != 1 || blocks[0].Section != "24.3 vfork" || stats.Dropped != 1 {
+		t.Errorf("expected the oversized outline skipped and the section kept, got %d blocks, stats %+v", len(blocks), stats)
+	}
+}
