@@ -52,3 +52,29 @@ and a path with a plain ">" [Doc: /vault/a>b.md].`
 		}
 	}
 }
+
+func TestExtractCitations_NumberedReferences(t *testing.T) {
+	text := `A [Source: 5], B [Source 2], C [Source [3]], D [Doc: 1#Setup], E [Doc: docs/a.md#X], F [Source: 5].`
+
+	got := ExtractCitations(text)
+	want := []struct{ path, section string }{
+		{"5", ""}, {"2", ""}, {"3", ""}, {"1", "Setup"}, {"docs/a.md", "X"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d citations in text order, got %+v", len(want), got)
+	}
+	for i, w := range want {
+		if got[i].Path != w.path || got[i].Section != w.section {
+			t.Errorf("citation %d = %+v, want %s # %s", i, got[i], w.path, w.section)
+		}
+	}
+}
+
+func TestBlockNumber(t *testing.T) {
+	for in, want := range map[string]int{"1": 1, "12": 12, "0": 0, "": 0, "a1": 0, "docs/1.md": 0, "12345": 0} {
+		n, ok := BlockNumber(in)
+		if n != want || ok != (want > 0) {
+			t.Errorf("BlockNumber(%q) = %d, %v; want %d", in, n, ok, want)
+		}
+	}
+}
