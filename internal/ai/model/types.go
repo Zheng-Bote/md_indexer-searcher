@@ -61,6 +61,11 @@ type RetrievalPlanInfo struct {
 	UseVectors  bool   `json:"use_vectors"`
 	GraphDepth  int    `json:"graph_depth"`
 	MaxResults  int    `json:"max_results"`
+	// FocusDocuments are the documents the question is about; their outline and further sections
+	// follow the top sections in the context.
+	FocusDocuments []string `json:"focus_documents,omitempty"`
+	// Filtered counts sections of other documents dropped as too weak (below 30% of the best score).
+	Filtered int `json:"filtered,omitempty"`
 }
 
 // ArchitectureContext summarizes architectural building blocks discovered during retrieval.

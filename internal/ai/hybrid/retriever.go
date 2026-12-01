@@ -31,6 +31,15 @@ type Retriever struct {
 	weights    Weights
 	topK       int
 	topKVector int
+	// documents enables focus documents (outline and further sections); nil disables them.
+	documents DocumentStore
+}
+
+// WithDocuments enables focus documents: the documents a question is clearly about contribute an
+// outline of their headings and further sections, and weak sections of other documents are dropped.
+func (r *Retriever) WithDocuments(d DocumentStore) *Retriever {
+	r.documents = d
+	return r
 }
 
 // NewRetriever wires a Retriever from its components. vectors may be nil to disable vector retrieval.
@@ -47,7 +56,8 @@ func NewRetriever(planner *Planner, fts FTSRetriever, entities EntityRetriever, 
 
 // NewSQLiteRetriever creates a Retriever backed by knowledge.db; vectors may be nil.
 func NewSQLiteRetriever(db *sql.DB, maxGraphDepth int, vectors VectorRetriever, weights Weights, topK, topKVector int) *Retriever {
-	return NewRetriever(NewPlanner(maxGraphDepth), NewSQLiteFTS(db), NewSQLiteEntities(db), NewSQLiteGraph(db), vectors, weights, topK, topKVector)
+	return NewRetriever(NewPlanner(maxGraphDepth), NewSQLiteFTS(db), NewSQLiteEntities(db), NewSQLiteGraph(db), vectors, weights, topK, topKVector).
+		WithDocuments(NewSQLiteDocuments(db))
 }
 
 // Retrieve returns fused evidence for the query in the md-ai retrieval model.
@@ -116,6 +126,14 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 
 	fused := Fuse(lists, r.weights.ForPlan(plan), plan.MaxResults)
 	res.Chains = selectChains(fused, chains, maxChains)
+
+	var extra []model.DocumentSnippet
+	if r.documents != nil {
+		var err error
+		if fused, extra, err = r.focus(ctx, fused, terms, plan, intent, res.Plan); err != nil {
+			return nil, err
+		}
+	}
 	for _, c := range fused {
 		res.Snippets = append(res.Snippets, model.DocumentSnippet{
 			DocumentPath: c.Path,
@@ -126,10 +144,82 @@ func (r *Retriever) Retrieve(ctx context.Context, query string, intent model.Int
 			Strategy:     strategy(c),
 		})
 	}
+	res.Snippets = append(res.Snippets, extra...)
 	if plan.QueryType == QueryArchitecture {
 		res.Architecture = buildArchitectureContext(fused, res.Entities, res.Relations, res.Chains)
 	}
 	return res, nil
+}
+
+// focus selects focus documents, drops weak sections of other documents, and returns an outline plus
+// the remaining sections of each focus document as extra snippets. info records the result.
+func (r *Retriever) focus(ctx context.Context, fused []Candidate, terms []string, plan RetrievalPlan, intent model.Intent, info *model.RetrievalPlanInfo) ([]Candidate, []model.DocumentSnippet, error) {
+	vectorsRan := plan.UseVectors && r.vectors != nil
+	titles, err := r.documents.Titles(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	preferADR := plan.QueryType == QueryArchitecture || intent == model.IntentADR
+	focusDocs := selectFocus(fused, titles, terms, preferADR)
+	isFocus := make(map[string]bool, len(focusDocs))
+	for _, d := range focusDocs {
+		isFocus[d.ID] = true
+		info.FocusDocuments = append(info.FocusDocuments, d.Path)
+	}
+
+	if len(fused) > 0 {
+		threshold := fused[0].FinalScore * minRelativeScore
+		kept := fused[:0:0]
+		for _, c := range fused {
+			// RRF compresses scores, so beside focus documents a text hit also needs full text and
+			// vector search to agree (only possible when vector search ran).
+			weak := c.FinalScore < threshold || (len(focusDocs) > 0 && vectorsRan && textOnly(c))
+			if weak && !isFocus[c.DocumentID] {
+				info.Filtered++
+				continue
+			}
+			kept = append(kept, c)
+		}
+		fused = kept
+	}
+
+	seen := make(map[string]bool, len(fused))
+	for _, c := range fused {
+		seen[c.SectionID] = true
+	}
+	var extra []model.DocumentSnippet
+	for rank, d := range focusDocs {
+		sections, err := r.documents.Sections(ctx, d.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(sections) == 0 {
+			continue
+		}
+		// No section title: the outline belongs to the document and is not listed as a source of its own.
+		extra = append(extra, model.DocumentSnippet{
+			DocumentPath: d.Path,
+			Title:        d.Title,
+			Content:      outline(d.Title, sections),
+			Score:        float64(maxFocusDocuments - rank + 1),
+			Strategy:     StrategyOutline,
+		})
+		// Further sections keep document order, and all of the first focus document precede the second.
+		for i, sec := range sections {
+			if seen[sec.ID] || strings.TrimSpace(sec.Content) == "" {
+				continue
+			}
+			extra = append(extra, model.DocumentSnippet{
+				DocumentPath: d.Path,
+				Title:        d.Title,
+				SectionTitle: sec.Heading,
+				Content:      sec.Content,
+				Score:        float64(maxFocusDocuments-rank) + 1/float64(i+2),
+				Strategy:     StrategyFocus,
+			})
+		}
+	}
+	return fused, extra, nil
 }
 
 // buildArchitectureContext groups discovered entities, documents, ADRs and dependencies into a structured ArchitectureContext.
