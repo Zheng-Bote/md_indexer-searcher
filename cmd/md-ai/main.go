@@ -131,10 +131,15 @@ func initAssistant() (*assistant.Assistant, *sql.DB, error) {
 	}
 
 	// Connect strictly read-only to SQLite
-	dsn := fmt.Sprintf("%s?mode=ro", cfg.DBPath)
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", vaultdb.ReadOnlyDSN(cfg.DBPath))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to open database: %w", err)
+	}
+	// sql.Open does not touch the file; a first read reports a missing or unreadable index right away.
+	var tables int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&tables); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("cannot read index %s (missing, or a read-only folder): %w", cfg.DBPath, err)
 	}
 
 	clf := classifier.NewRuleClassifier()

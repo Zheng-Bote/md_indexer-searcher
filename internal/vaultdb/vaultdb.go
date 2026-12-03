@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const (
@@ -179,4 +181,17 @@ func move(src, dst string) error {
 		return err
 	}
 	return os.Remove(src)
+}
+
+// ReadOnlyDSN returns the SQLite DSN that opens the database at path read-only. SQLite honours mode=ro
+// only in "file:" URIs; with a plain path the database is writable.
+func ReadOnlyDSN(path string) string {
+	p := filepath.ToSlash(path)
+	if filepath.IsAbs(path) {
+		if !strings.HasPrefix(p, "/") { // Windows drive letter
+			p = "/" + p
+		}
+		p = "//" + p
+	}
+	return "file:" + (&url.URL{Path: p}).EscapedPath() + "?mode=ro"
 }
