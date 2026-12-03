@@ -5,6 +5,7 @@ package rest
 import (
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strconv"
 
@@ -326,6 +327,42 @@ func (s *Server) Handler() http.Handler {
 			presets.Presets = []prompt.Preset{}
 		}
 		respondJSON(w, presets, err)
+	})
+
+	// Appends question templates only: modes change the system prompt and stay hand-written.
+	r.Post("/api/ai/prompts", func(w http.ResponseWriter, r *http.Request) {
+		if s.assistant == nil {
+			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
+			return
+		}
+		// Browsers send other content types cross-site without a CORS preflight.
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			http.Error(w, `{"success":false,"error":"Content-Type must be application/json"}`, http.StatusUnsupportedMediaType)
+			return
+		}
+		var req struct {
+			ID       string `json:"id"`
+			Label    string `json:"label"`
+			Template string `json:"template"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"success":false,"error":"invalid template payload"}`, http.StatusBadRequest)
+			return
+		}
+		preset, err := s.assistant.AddTemplate(req.ID, req.Label, req.Template)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, prompt.ErrDuplicateID) {
+				status = http.StatusConflict
+			} else if errors.Is(err, prompt.ErrInvalidTemplate) {
+				status = http.StatusBadRequest
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		respondJSON(w, preset, nil)
 	})
 
 	r.Get("/api/ai/models", func(w http.ResponseWriter, r *http.Request) {

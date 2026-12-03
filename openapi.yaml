@@ -401,6 +401,42 @@ paths:
                           type: string
         '501':
           description: AI assistant not configured
+    post:
+      summary: Save Question Template
+      description: >
+        Appends a question template to the prompt collection; existing content, comments and order are kept.
+        Its `vars` are the `{{placeholders}}` of the text. Only templates can be added, not modes. A prompt
+        file inside a vault is never written. Requires `-ai`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, label, template]
+              properties:
+                id:
+                  type: string
+                  description: Lowercase letters, digits, `-` and `_` (max 64).
+                  example: "depends-on"
+                label:
+                  type: string
+                template:
+                  type: string
+                  example: "Welche Komponenten hängen von {{topic}} ab?"
+      responses:
+        '200':
+          description: The saved preset, as listed by `GET /api/ai/prompts`
+        '400':
+          description: Invalid id, label or template
+        '409':
+          description: The id already exists
+        '415':
+          description: Content-Type is not `application/json`
+        '500':
+          description: The prompt file cannot be extended (e.g. `prompts` is not a block list at its end)
+        '501':
+          description: AI assistant not configured
 
   /api/ai/models:
     get:

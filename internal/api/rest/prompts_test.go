@@ -78,6 +78,38 @@ func TestRESTServer_PromptsAndModes(t *testing.T) {
 	}
 }
 
+func TestRESTServer_AddTemplate(t *testing.T) {
+	repo, _ := setupTestServer(t)
+	path := filepath.Join(t.TempDir(), "prompts.yaml")
+	asst := assistant.NewAssistant(config.DefaultConfig(), classifier.NewRuleClassifier(), retriever.NewRetriever(repo.GetDB(), 3),
+		contextbuilder.NewContextBuilder(1000), provider.NewMockProvider("")).WithPrompts(path)
+	h := NewServer(search.NewSearchEngine(repo)).WithAssistant(asst).Handler()
+	do := func(method, contentType, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/ai/prompts", strings.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	const body = `{"id":"dep","label":"Abhängig","template":"Was nutzt {{topic}}?"}`
+	for _, c := range []struct {
+		contentType, body string
+		want              int
+	}{
+		{"text/plain", body, http.StatusUnsupportedMediaType},
+		{"application/json", `{"id":"Bad Id","label":"x","template":"x"}`, http.StatusBadRequest},
+		{"application/json", body, http.StatusOK},
+		{"application/json", body, http.StatusConflict},
+	} {
+		if rec := do("POST", c.contentType, c.body); rec.Code != c.want {
+			t.Errorf("POST %s %s: %d %s, want %d", c.contentType, c.body, rec.Code, rec.Body.String(), c.want)
+		}
+	}
+	if rec := do("GET", "", ""); !strings.Contains(rec.Body.String(), `"vars":["topic"]`) {
+		t.Errorf("saved template is not listed: %s", rec.Body.String())
+	}
+}
+
 func TestRESTServer_AskScope(t *testing.T) {
 	repo, _ := setupTestServer(t)
 	cfg := config.DefaultConfig()

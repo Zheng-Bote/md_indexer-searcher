@@ -21,6 +21,7 @@ const answer = (text: string): Answer => ({
 
 describe('AskPanel', () => {
   let ask: ReturnType<typeof vi.fn>;
+  let listPrompts: ReturnType<typeof vi.fn>;
   let fixture: ComponentFixture<AskPanel>;
   let el: HTMLElement;
   let answerModel: ReturnType<typeof signal<ModelRef | null>>;
@@ -44,6 +45,7 @@ describe('AskPanel', () => {
 
   beforeEach(() => {
     ask = vi.fn();
+    listPrompts = vi.fn().mockResolvedValue({ prompts: null });
     answerModel = signal<ModelRef | null>(null);
     consent = signal<ReadonlySet<string>>(new Set());
     answerBlocked = signal(false);
@@ -57,7 +59,8 @@ describe('AskPanel', () => {
           provide: ApiClient,
           useValue: {
             ask,
-            listPrompts: vi.fn().mockResolvedValue({ prompts: null }),
+            listPrompts,
+            addTemplate: vi.fn().mockResolvedValue({}),
             listFolders: vi.fn().mockResolvedValue({ folders: null }),
             listTags: vi.fn().mockResolvedValue({ tags: null }),
             documentByPath: vi.fn(async (path: string) => ({
@@ -293,6 +296,29 @@ describe('AskPanel', () => {
     const preview = el.querySelector('[data-testid="streaming-preview"]')?.textContent ?? '';
     expect(preview).toContain('Antwort');
     expect(preview).not.toContain('analyze');
+  });
+
+  it('saves the question as template and reloads the template list', async () => {
+    const textarea = el.querySelector('textarea')!;
+    textarea.value = 'Meine Frage';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Als Vorlage speichern')!
+      .click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('textarea')!.value).toBe('Meine Frage');
+    const label = dialog.querySelector<HTMLInputElement>('[name="label"]')!;
+    label.value = 'Test';
+    label.dispatchEvent(new Event('input'));
+    const loads = listPrompts.mock.calls.length;
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(listPrompts.mock.calls.length).toBe(loads + 1);
   });
 
   it('does not ask while no answer model is available', async () => {

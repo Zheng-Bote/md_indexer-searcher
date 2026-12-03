@@ -1,11 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Zheng-Bote
 // SPDX-License-Identifier: Apache-2.0
 
-import { Component, computed, DestroyRef, DOCUMENT, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  DOCUMENT,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
+import { toast } from '@spartan-ng/brain/sonner';
 import { marked } from 'marked';
 import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
@@ -13,6 +22,7 @@ import { AnswerExport, ExportMeta } from './answer-export';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
 import { PromptBar } from './prompt-bar';
+import { SaveTemplate } from './save-template';
 import { ScopeFilterBar } from './scope-filter';
 import { ContextBudget, providerLabel } from './model-options';
 import { WorkspaceService } from './workspace.service';
@@ -28,6 +38,7 @@ import { WorkspaceService } from './workspace.service';
     AnswerView,
     DocumentViewer,
     PromptBar,
+    SaveTemplate,
     ScopeFilterBar,
   ],
   template: `
@@ -52,6 +63,15 @@ import { WorkspaceService } from './workspace.service';
           <span class="text-muted-foreground text-xs">Strg+Enter zum Senden</span>
         }
         <div class="flex items-center gap-2">
+          <button
+            hlmBtn
+            variant="ghost"
+            type="button"
+            [disabled]="!templateQuestion()"
+            (click)="savingTemplate.set(true)"
+          >
+            Als Vorlage speichern
+          </button>
           @if (busy()) {
             <button
               hlmBtn
@@ -136,6 +156,13 @@ import { WorkspaceService } from './workspace.service';
     @if (openedSource(); as source) {
       <app-document-viewer [source]="source" (closed)="closeSource()" />
     }
+    @if (savingTemplate()) {
+      <app-save-template
+        [question]="templateQuestion()"
+        (saved)="templateSaved()"
+        (closed)="savingTemplate.set(false)"
+      />
+    }
   `,
 })
 export class AskPanel {
@@ -156,6 +183,12 @@ export class AskPanel {
   /** Vault and mode the current answer was asked with, for its export. */
   protected readonly exportMeta = signal<ExportMeta | null>(null);
   protected readonly openedSource = signal<SourceRef | null>(null);
+  private readonly promptBar = viewChild.required(PromptBar);
+  protected readonly savingTemplate = signal(false);
+  /** The current question or, if the field is empty, the last answered one. */
+  protected readonly templateQuestion = computed(
+    () => this.question().trim() || (this.answer()?.question ?? ''),
+  );
   /** Element that opened the viewer; focus returns to it on close. */
   private opener: HTMLElement | null = null;
   private abortController: AbortController | null = null;
@@ -210,6 +243,12 @@ export class AskPanel {
   protected applyTemplate(text: string): void {
     this.question.set(text);
     this.document.getElementById('question')?.focus();
+  }
+
+  protected templateSaved(): void {
+    this.savingTemplate.set(false);
+    this.promptBar().reload();
+    toast.success('Vorlage gespeichert');
   }
 
   protected onInput(event: Event): void {
