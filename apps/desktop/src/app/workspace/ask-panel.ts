@@ -9,6 +9,7 @@ import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { marked } from 'marked';
 import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
+import { AnswerExport, ExportMeta } from './answer-export';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
 import { PromptBar } from './prompt-bar';
@@ -23,6 +24,7 @@ import { WorkspaceService } from './workspace.service';
     HlmButtonImports,
     HlmSpinnerImports,
     HlmTextareaImports,
+    AnswerExport,
     AnswerView,
     DocumentViewer,
     PromptBar,
@@ -124,6 +126,9 @@ import { WorkspaceService } from './workspace.service';
           [durationMs]="durationMs()"
           (sourceSelected)="openSource($event)"
         />
+        @if (exportMeta(); as meta) {
+          <app-answer-export [answer]="result" [meta]="meta" />
+        }
       }
     </div>
 
@@ -148,6 +153,8 @@ export class AskPanel {
   protected readonly error = signal<string | null>(null);
   /** Time of the last completed request, shown with its answer. */
   protected readonly durationMs = signal<number | null>(null);
+  /** Vault and mode the current answer was asked with, for its export. */
+  protected readonly exportMeta = signal<ExportMeta | null>(null);
   protected readonly openedSource = signal<SourceRef | null>(null);
   /** Element that opened the viewer; focus returns to it on close. */
   private opener: HTMLElement | null = null;
@@ -242,6 +249,8 @@ export class AskPanel {
     this.answer.set(null);
     this.durationMs.set(null);
     const startedAt = performance.now();
+    const vault = this.workspace.settings().vault;
+    const mode = this.workspace.selectedMode();
     this.elapsedMs.set(0);
     this.timer = setInterval(() => this.elapsedMs.set(performance.now() - startedAt), 1000);
     try {
@@ -253,7 +262,7 @@ export class AskPanel {
           onToken: (token: string) => this.streamingText.update((prev) => prev + token),
           onReset: () => this.streamingText.set(''),
           maxContextTokens: automaticBudget(this.workspace.contextBudget()),
-          modeId: this.workspace.selectedMode() || undefined,
+          modeId: mode || undefined,
           scope: this.workspace.scopeFilter(),
         },
       );
@@ -262,6 +271,7 @@ export class AskPanel {
         return;
       }
       this.durationMs.set(performance.now() - startedAt);
+      this.exportMeta.set({ date: new Date(), vault, mode });
       this.answer.set(answer);
       this.streamingText.set('');
       // The answering model is now loaded; update the selector's "geladen" marks.

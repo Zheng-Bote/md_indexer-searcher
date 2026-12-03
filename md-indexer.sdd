@@ -44,7 +44,7 @@ References:
 
 Must:
   Treat Markdown files in the vault as immutable (read-only) with a strict one-way flow from Markdown to SQLite.
-  Limit writes inside a vault to `<vault>/.md_indexer/` (index database and housekeeping files); only `md-indexer` writes there.
+  Limit writes inside a vault to `<vault>/.md_indexer/` (index database and housekeeping files); only `md-indexer` writes there. The sole exception is a new Markdown file from an AI answer export that the user explicitly confirmed for a target inside the vault.
   Create performance indexes only from `md-indexer` (`EnsureIndexes`); `md-api` and `md-ai` must work on an index without them.
   Apply a retrieval scope (mode or request) to every retrieval source before fusion; never put documents outside the scope into the AI context or its sources.
   Keep the SQLite index rebuildable from the vault; re-indexing preserves valid section embeddings.

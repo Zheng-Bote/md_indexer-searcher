@@ -46,6 +46,9 @@ export interface SystemInfo {
   os: string;
 }
 
+/** Error of `saveMarkdownExport` when the target lies inside the vault and is not confirmed yet. */
+export const INSIDE_VAULT = 'inside_vault';
+
 const IDLE: BackendStatus = {
   state: 'idle',
   vault: null,
@@ -95,6 +98,19 @@ export class BackendService {
    */
   openSource(target: string): Promise<void> {
     return invoke('open_source', { target });
+  }
+
+  /**
+   * Writes an exported answer to a Markdown file. Rejects with INSIDE_VAULT when `path` lies inside
+   * `vault` and `allowInVault` is false.
+   */
+  saveMarkdownExport(
+    path: string,
+    content: string,
+    vault: string | null,
+    allowInVault: boolean,
+  ): Promise<void> {
+    return invoke('save_markdown_export', { path, content, vault, allowInVault });
   }
 
   /** Opens the GitHub release URL in the system default browser. */

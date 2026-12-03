@@ -54,9 +54,23 @@ func TestCheckOutFile(t *testing.T) {
 	if err := checkOutFile(filepath.Join(vault+"-sibling", "a.md")); err != nil {
 		t.Errorf("a sibling folder with the vault name as prefix is outside: %v", err)
 	}
+	link := filepath.Join(outside, "link")
+	if err := os.Symlink(vault, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkOutFile(filepath.Join(link, "a.md")); err == nil {
+		t.Error("a symlink into the vault must be rejected")
+	}
 	outInVault = true
 	if err := checkOutFile(filepath.Join(vault, "answer.md")); err != nil {
 		t.Errorf("--out-in-vault must allow it: %v", err)
+	}
+	note := filepath.Join(vault, "note.md")
+	if err := os.WriteFile(note, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkOutFile(note); err == nil {
+		t.Error("existing vault files must never be overwritten")
 	}
 	// Without an indexed vault there is nothing to protect.
 	vaultDir, outInVault = outside, false

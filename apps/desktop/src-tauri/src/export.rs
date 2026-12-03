@@ -3,7 +3,7 @@
 
 //! Writes an exported AI answer (Markdown) to a path the user picked in the save dialog. Only
 //! Markdown files are written; a target inside the open vault needs explicit confirmation, because
-//! md-indexer would index the export as a vault document.
+//! md-indexer would index the export as a vault document, and never replaces an existing note.
 
 use std::path::{Path, PathBuf};
 
@@ -63,8 +63,13 @@ pub fn save(
         return Err("Exportiert wird nur in Markdown-Dateien (.md)".to_string());
     }
     if let Some(v) = vault.filter(|v| !v.is_empty()) {
-        if !allow_in_vault && inside_vault(target, Path::new(v)) {
-            return Err(INSIDE_VAULT.to_string());
+        if inside_vault(target, Path::new(v)) {
+            if target.exists() {
+                return Err("Vorhandene Dateien im Vault werden nicht überschrieben".to_string());
+            }
+            if !allow_in_vault {
+                return Err(INSIDE_VAULT.to_string());
+            }
         }
     }
     std::fs::write(target, content)
@@ -102,6 +107,9 @@ mod tests {
         );
         save(inside.to_str().unwrap(), "x", vault.to_str(), true).unwrap();
         assert!(inside.exists());
+        // Existing notes are never overwritten, not even after confirmation.
+        assert!(save(inside.to_str().unwrap(), "y", vault.to_str(), true).is_err());
+        assert_eq!(fs::read_to_string(&inside).unwrap(), "x");
     }
 
     #[test]

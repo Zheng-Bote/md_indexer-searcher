@@ -89,6 +89,7 @@ func init() {
 	askCmd.Flags().StringVar(&outFile, "out", "", "Also write the answer with question, sources and metadata as Markdown to this file")
 	askCmd.Flags().BoolVar(&outInVault, "out-in-vault", false, "Allow --out inside the vault (the file is then indexed as a vault document)")
 	askCmd.Flags().BoolVar(&retrieveOnly, "retrieve-only", false, "Execute query planning, retrieval, and context budgeting without calling the LLM")
+	askCmd.MarkFlagsMutuallyExclusive("out", "retrieve-only")
 
 	rootCmd.AddCommand(askCmd)
 	rootCmd.AddCommand(chatCmd)
@@ -224,18 +225,17 @@ var askCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("error generating answer: %w", err)
 		}
-		if err := writeOutFile(ans); err != nil {
-			return err
-		}
 
 		if cfg.JSONOutput {
 			enc := json.NewEncoder(os.Stdout)
 			enc.SetIndent("", "  ")
-			return enc.Encode(ans)
+			if err := enc.Encode(ans); err != nil {
+				return err
+			}
+		} else {
+			printFormattedAnswer(ans)
 		}
-
-		printFormattedAnswer(ans)
-		return nil
+		return writeOutFile(ans)
 	},
 }
 
@@ -252,20 +252,41 @@ func exportVault() string {
 }
 
 // checkOutFile rejects --out targets inside the vault unless --out-in-vault is set: md-indexer would
-// index the exported answer as a vault document.
+// index the exported answer as a vault document. Existing files in the vault are never overwritten.
 func checkOutFile(path string) error {
 	vault := exportVault()
-	if vault == "" || outInVault {
+	if vault == "" {
 		return nil
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
-	if rel, err := filepath.Rel(vault, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("--out %s is inside the vault %s and would be indexed as a vault document; choose another path or add --out-in-vault", path, vault)
+	vaultInfo, err := os.Stat(vault)
+	if err != nil {
+		return err
 	}
-	return nil
+	dir := filepath.Dir(abs)
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	// Compare folders by identity, so symlinks and case-insensitive file systems are covered.
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, vaultInfo) {
+			if _, err := os.Lstat(abs); err == nil {
+				return fmt.Errorf("--out %s already exists in the vault %s and is not overwritten", path, vault)
+			}
+			if outInVault {
+				return nil
+			}
+			return fmt.Errorf("--out %s is inside the vault %s and would be indexed as a vault document; choose another path or add --out-in-vault", path, vault)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return nil
+		}
+		dir = parent
+	}
 }
 
 // writeOutFile writes the answer as Markdown to --out, if given.

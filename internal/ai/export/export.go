@@ -22,28 +22,42 @@ type Meta struct {
 	Mode  string
 }
 
-// Markdown renders the answer: YAML front matter (question, date, model, provider, locality, mode,
-// intent, vault, scope), the question as heading, the answer text unchanged (its [Doc: ...] citations
-// included), a "Quellen" section and, if any, a "Wissenslücken" section.
+// noteFields are the fields of the vault's note template that the user fills in after the export.
+const noteFields = `status:
+notebook:
+tags: []
+uses: []
+depends_on: []
+contains: []
+references: []
+adr: []
+relation: []
+source: ""
+`
+
+// Markdown renders the answer: YAML front matter (the note template, with the question as title, plus
+// model, provider, locality, intent, mode, vault and scope), the question as heading, the answer text
+// unchanged (its [Doc: ...] citations included), a "Quellen" section and, if any, a "Wissenslücken" section.
 func Markdown(ans *model.Answer, meta Meta) string {
 	var b strings.Builder
-	b.WriteString("---\n")
 	field := func(key, value string) {
 		if value != "" {
 			fmt.Fprintf(&b, "%s: %s\n", key, quote(value))
 		}
 	}
-	field("question", ans.Question)
-	field("date", meta.Date.Format(time.RFC3339))
+	b.WriteString("---\ntype:\n")
+	field("title", oneLine(ans.Question))
+	b.WriteString(noteFields)
 	field("model", ans.Model)
 	field("provider", ans.Provider)
 	field("locality", ans.Locality)
-	field("mode", meta.Mode)
 	field("intent", string(ans.Intent))
+	field("mode", meta.Mode)
 	field("vault", meta.Vault)
-	if s := scopeItems(ans.Plan); len(s) > 0 {
-		fmt.Fprintf(&b, "scope: %s\n", jsonText(s))
-	}
+	// Text, not a list: md-indexer reads front matter lists of typed notes as entity relations.
+	field("scope", strings.Join(scopeItems(ans.Plan), ", "))
+	fmt.Fprintf(&b, "creation date: %s\n", meta.Date.Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "modification date: %s\n", meta.Date.Format("2006-01-02 15:04:05"))
 	b.WriteString("---\n\n")
 
 	fmt.Fprintf(&b, "# %s\n\n", oneLine(ans.Question))
@@ -106,17 +120,12 @@ func scopeItems(plan *model.RetrievalPlanInfo) []string {
 }
 
 // quote renders a YAML scalar as a JSON string, which every YAML parser reads as a double-quoted string.
+// Like JavaScript's JSON.stringify it does not escape HTML, so the desktop app's export is identical.
 func quote(s string) string {
-	return jsonText(s)
-}
-
-// jsonText encodes v like JavaScript's JSON.stringify (no HTML escaping), so the desktop app's
-// export is byte-identical.
-func jsonText(v interface{}) string {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
+	_ = enc.Encode(s)
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 

@@ -14,15 +14,27 @@ import (
 )
 
 const want = `---
-question: "Was nutzt der \"AuthService\" & <UserDB>?\nKurz."
-date: "2026-12-01T18:30:00+01:00"
+type:
+title: "Was nutzt der \"AuthService\" & <UserDB>? Kurz."
+status:
+notebook:
+tags: []
+uses: []
+depends_on: []
+contains: []
+references: []
+adr: []
+relation: []
+source: ""
 model: "qwen3:30b"
 provider: "ollama"
 locality: "local"
-mode: "adr-review"
 intent: "entity"
+mode: "adr-review"
 vault: "/Users/me/vault"
-scope: ["docs/**","#security"]
+scope: "docs/**, #security"
+creation date: 2026-12-01 18:30
+modification date: 2026-12-01 18:30:05
 ---
 
 # Was nutzt der "AuthService" & <UserDB>? Kurz.
@@ -54,7 +66,7 @@ func sample() (*model.Answer, Meta) {
 		},
 		Gaps: []model.KnowledgeGap{{Entity: "AuthService", Reason: "no ADR linked or documented"}},
 	}
-	return ans, Meta{Date: time.Date(2026, 12, 1, 18, 30, 0, 0, time.FixedZone("CET", 3600)), Vault: "/Users/me/vault", Mode: "adr-review"}
+	return ans, Meta{Date: time.Date(2026, 12, 1, 18, 30, 5, 0, time.FixedZone("CET", 3600)), Vault: "/Users/me/vault", Mode: "adr-review"}
 }
 
 func TestMarkdown(t *testing.T) {
@@ -64,20 +76,21 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("unexpected export:\n%s\n--- want ---\n%s", got, want)
 	}
 
-	// The front matter must be valid YAML with the original question.
+	// The front matter must be valid YAML with the question as title.
 	var fm map[string]interface{}
 	end := strings.Index(got[4:], "\n---\n")
 	if err := yaml.Unmarshal([]byte(got[4:4+end]), &fm); err != nil {
 		t.Fatalf("front matter is not YAML: %v", err)
 	}
-	if fm["question"] != ans.Question || fm["mode"] != "adr-review" {
+	if fm["title"] != "Was nutzt der \"AuthService\" & <UserDB>? Kurz." || fm["mode"] != "adr-review" {
 		t.Errorf("front matter: %v", fm)
 	}
 }
 
 func TestMarkdown_Minimal(t *testing.T) {
 	got := Markdown(&model.Answer{Question: "q", Answer: "a", Intent: model.IntentSearch, Model: "m"}, Meta{Date: time.Unix(0, 0).UTC()})
-	const minimal = "---\nquestion: \"q\"\ndate: \"1970-01-01T00:00:00Z\"\nmodel: \"m\"\nintent: \"search\"\n---\n\n# q\n\na\n"
+	minimal := "---\ntype:\ntitle: \"q\"\n" + noteFields + "model: \"m\"\nintent: \"search\"\n" +
+		"creation date: 1970-01-01 00:00\nmodification date: 1970-01-01 00:00:00\n---\n\n# q\n\na\n"
 	if got != minimal {
 		t.Errorf("got %q", got)
 	}
