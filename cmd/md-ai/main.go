@@ -24,6 +24,7 @@ import (
 	"github.com/md-indexer/internal/ai/conversation"
 	"github.com/md-indexer/internal/ai/eval"
 	"github.com/md-indexer/internal/ai/export"
+	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
@@ -44,6 +45,8 @@ var (
 	scopeTags    []string
 	outFile      string
 	outInVault   bool
+	gapsLimit    int
+	gapsWithLLM  bool
 	cfg          = config.DefaultConfig()
 	rootCmd      = &cobra.Command{
 		Use:   "md-ai",
@@ -94,6 +97,9 @@ func init() {
 	rootCmd.AddCommand(askCmd)
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(gapsCmd)
+	gapsCmd.AddCommand(gapsReportCmd)
+	gapsReportCmd.Flags().IntVar(&gapsLimit, "limit", 50, "Findings listed per category (0 = all)")
+	gapsReportCmd.Flags().BoolVar(&gapsWithLLM, "with-llm", false, "Also ask the model which aspects the largest folders may lack (sends the titles of their notes)")
 	rootCmd.AddCommand(promptsCmd)
 	rootCmd.AddCommand(evalCmd)
 	evalCmd.Flags().StringVar(&evalModels, "models", "", "Comma-separated models to compare (name, or provider/name for cloud models); default: --model")
@@ -542,6 +548,58 @@ var gapsCmd = &cobra.Command{
 		for _, g := range gapsList {
 			fmt.Printf("- [%s] %s\n", g.Entity, g.Reason)
 		}
+		return nil
+	},
+}
+
+// maxGapTopics limits the model calls of `gaps report --with-llm`.
+const maxGapTopics = 10
+
+var gapsReportCmd = &cobra.Command{
+	Use:   "report",
+	Short: "Report missing documents, broken links, orphans, undecided ADRs and missing embeddings of the vault",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		asst, db, err := initAssistant()
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		embeddingModel := ""
+		if cfg.EnableVectors {
+			embeddingModel = cfg.EmbeddingModel
+		}
+		report, err := gaps.BuildReport(ctx, db, embeddingModel, gapsLimit)
+		if err != nil {
+			return err
+		}
+		if gapsWithLLM {
+			topics, err := gaps.Topics(ctx, db, maxGapTopics)
+			if err != nil {
+				return err
+			}
+			var suggestions []gaps.Finding
+			for _, t := range topics {
+				aspects, err := asst.SuggestGaps(ctx, t.Name, t.Titles)
+				if err != nil {
+					return err
+				}
+				for _, aspect := range aspects {
+					suggestions = append(suggestions, gaps.Finding{Name: t.Name, Note: aspect})
+				}
+			}
+			report.AddSuggestions(suggestions)
+		}
+		if cfg.JSONOutput {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(report)
+		}
+		fmt.Print(report.Markdown())
 		return nil
 	},
 }

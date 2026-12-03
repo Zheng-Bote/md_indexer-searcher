@@ -3,6 +3,7 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"mime"
@@ -12,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/md-indexer/internal/ai/assistant"
+	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
 	"github.com/md-indexer/internal/ai/provider"
@@ -25,7 +27,11 @@ type Server struct {
 	modelLister  provider.ModelLister
 	activeModels ActiveModels
 	indexed      bool
+	gapReport    GapReporter
 }
+
+// GapReporter builds the knowledge gap report of the vault with at most limit findings per category (0 = all).
+type GapReporter func(ctx context.Context, limit int) (*gaps.Report, error)
 
 // ActiveModels names the generation and embedding models the server is configured with.
 type ActiveModels struct {
@@ -52,6 +58,12 @@ func (s *Server) WithIndexed(indexed bool) *Server {
 // WithAssistant attaches an AI assistant orchestrator to the REST server.
 func (s *Server) WithAssistant(a *assistant.Assistant) *Server {
 	s.assistant = a
+	return s
+}
+
+// WithGapReport enables /api/ai/gaps/report.
+func (s *Server) WithGapReport(r GapReporter) *Server {
+	s.gapReport = r
 	return s
 }
 
@@ -314,6 +326,25 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		respondJSON(w, res, nil)
+	})
+
+	// Deterministic checks of the index only; no LLM is called.
+	r.Get("/api/ai/gaps/report", func(w http.ResponseWriter, r *http.Request) {
+		if s.gapReport == nil {
+			http.Error(w, `{"success":false,"error":"AI assistant not configured"}`, http.StatusNotImplemented)
+			return
+		}
+		limit := 50
+		if v := r.URL.Query().Get("limit"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				http.Error(w, `{"success":false,"error":"limit must be a non-negative number"}`, http.StatusBadRequest)
+				return
+			}
+			limit = n
+		}
+		res, err := s.gapReport(r.Context(), limit)
+		respondJSON(w, res, err)
 	})
 
 	// The prompt collection is read on every request, so edits apply without a restart.

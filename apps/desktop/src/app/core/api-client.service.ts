@@ -8,6 +8,7 @@ import {
   ApiEnvelope,
   DocumentView,
   FolderList,
+  GapReport,
   ModelRef,
   ModelsResponse,
   ModelTestResult,
@@ -65,6 +66,11 @@ export class ApiClient {
   /** Modes and question templates of the prompt collection; md-api re-reads the file per call. */
   listPrompts(): Promise<PromptCollection> {
     return this.request<PromptCollection>('/api/ai/prompts');
+  }
+
+  /** Knowledge gaps of the whole vault, found in the index without an LLM. */
+  gapReport(): Promise<GapReport> {
+    return this.request<GapReport>('/api/ai/gaps/report');
   }
 
   /** Appends a question template to the prompt collection; status 409 when the id is taken. */
