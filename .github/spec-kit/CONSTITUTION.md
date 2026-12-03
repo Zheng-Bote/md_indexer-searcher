@@ -15,7 +15,3 @@ When implementing a Spec Kit feature:
 - Verify that your proposed changes do not violate any `Must not` or `Forbids` rules from the SpecDD hierarchy.
 - If the feature changes the architecture, update `md-indexer.sdd` in the same change.
 - Ensure all Code Quality baselines (SPDX headers, English docs, standard Go layout, unit tests) are met.
-
-## 3. Integration Reference
-For a full breakdown of how these frameworks integrate, read:
-[docs/SpecDD_SpecKit_Integration_EN.md](../../docs/SpecDD_SpecKit_Integration_EN.md)
