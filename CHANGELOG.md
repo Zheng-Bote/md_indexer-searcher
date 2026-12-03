@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-03
+
 ### Added
 - **Rate AI answers (`#73`):** 👍/👎 below an answer in the desktop app stores it with question, model, mode, cited documents and an optional comment through `POST /api/ai/feedback`; the rating can be changed while the answer is shown. Ratings are kept per vault in the user data directory, outside the vault and the index. `md-ai feedback list`, `delete` and `export` manage them; `export` prints cases for `md-ai eval`.
 - **Knowledge gap report for the whole vault (`#77`):** `md-ai gaps report`, `GET /api/ai/gaps/report` and "Wissenslücken im Vault" in the desktop app list, without an LLM, things mentioned in several documents without a document of their own, broken links, ADRs without status or "proposed" for 90 days, documents with missing embeddings, and documents without links. Links are read from the indexed text, so code, URLs, attachments and C++ attributes like `[[nodiscard]]` do not count, while Markdown links to `.md` files do. Output is Markdown or JSON (`--json`), with 50 findings per category by default (`--limit`). `--with-llm` additionally asks the model, per folder (the ten largest), which aspects may be missing; it sends only note titles, and its suggestions are marked as such.
