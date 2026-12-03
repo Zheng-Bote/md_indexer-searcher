@@ -19,6 +19,7 @@ import { marked } from 'marked';
 import { ApiClient, ApiError } from '../core/api-client.service';
 import { Answer, ProviderErrorKind, SourceCitation } from '../core/api.types';
 import { AnswerExport, ExportMeta } from './answer-export';
+import { AnswerFeedback } from './answer-feedback';
 import { AnswerView, formatDuration } from './answer-view';
 import { DocumentViewer, SourceRef } from './document-viewer';
 import { PromptBar } from './prompt-bar';
@@ -35,6 +36,7 @@ import { WorkspaceService } from './workspace.service';
     HlmSpinnerImports,
     HlmTextareaImports,
     AnswerExport,
+    AnswerFeedback,
     AnswerView,
     DocumentViewer,
     PromptBar,
@@ -147,6 +149,7 @@ import { WorkspaceService } from './workspace.service';
           (sourceSelected)="openSource($event)"
         />
         @if (exportMeta(); as meta) {
+          <app-answer-feedback [answer]="result" [meta]="meta" />
           <app-answer-export [answer]="result" [meta]="meta" />
         }
       }

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/md-indexer/internal/ai/assistant"
+	"github.com/md-indexer/internal/ai/feedback"
 	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/model"
 	"github.com/md-indexer/internal/ai/prompt"
@@ -28,6 +29,7 @@ type Server struct {
 	activeModels ActiveModels
 	indexed      bool
 	gapReport    GapReporter
+	feedback     *feedback.Store
 }
 
 // GapReporter builds the knowledge gap report of the vault with at most limit findings per category (0 = all).
@@ -64,6 +66,12 @@ func (s *Server) WithAssistant(a *assistant.Assistant) *Server {
 // WithGapReport enables /api/ai/gaps/report.
 func (s *Server) WithGapReport(r GapReporter) *Server {
 	s.gapReport = r
+	return s
+}
+
+// WithFeedback enables /api/ai/feedback.
+func (s *Server) WithFeedback(store *feedback.Store) *Server {
+	s.feedback = store
 	return s
 }
 
@@ -345,6 +353,32 @@ func (s *Server) Handler() http.Handler {
 		}
 		res, err := s.gapReport(r.Context(), limit)
 		respondJSON(w, res, err)
+	})
+
+	// Ratings stay in a local file; they are never sent to a provider.
+	r.Post("/api/ai/feedback", func(w http.ResponseWriter, r *http.Request) {
+		if s.feedback == nil {
+			http.Error(w, `{"success":false,"error":"feedback is not available"}`, http.StatusNotImplemented)
+			return
+		}
+		// Browsers send other content types cross-site without a CORS preflight.
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			http.Error(w, `{"success":false,"error":"Content-Type must be application/json"}`, http.StatusUnsupportedMediaType)
+			return
+		}
+		var req feedback.Entry
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"success":false,"error":"invalid feedback payload"}`, http.StatusBadRequest)
+			return
+		}
+		saved, err := s.feedback.Save(req)
+		if errors.Is(err, feedback.ErrInvalid) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		respondJSON(w, saved, err)
 	})
 
 	// The prompt collection is read on every request, so edits apply without a restart.

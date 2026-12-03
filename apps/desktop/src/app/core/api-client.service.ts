@@ -5,6 +5,7 @@ import { inject, InjectionToken, Service } from '@angular/core';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import {
   Answer,
+  AnswerRating,
   ApiEnvelope,
   DocumentView,
   FolderList,
@@ -71,6 +72,15 @@ export class ApiClient {
   /** Knowledge gaps of the whole vault, found in the index without an LLM. */
   gapReport(): Promise<GapReport> {
     return this.request<GapReport>('/api/ai/gaps/report');
+  }
+
+  /** Stores the rating of an answer locally and returns its id. */
+  rateAnswer(rating: AnswerRating): Promise<{ id: string }> {
+    return this.request<{ id: string }>('/api/ai/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rating),
+    });
   }
 
   /** Appends a question template to the prompt collection; status 409 when the id is taken. */
