@@ -10,9 +10,16 @@ import (
 	"github.com/md-indexer/internal/ai/model"
 )
 
-// citationRegex matches `[Doc: <path>#<section>]` (groups 1, 2) and numbered context references
-// `[Source: N]`, `[Source N]` and `[Source [N]]` (group 3), which models copy from the block labels.
-var citationRegex = regexp.MustCompile(`\[Doc:\s*([^\]#]+)(?:#([^\]]+))?\]|\[Source:?\s*\[?(\d{1,4})\]?\]`)
+var (
+	// citationRegex matches `[Doc: <path>#<section>]` (group 1) and numbered context references like
+	// `[Source: N]`, `[Source N]` and `[Source [N]]` (group 2), which models copy from the block labels.
+	// Both forms may list several sources.
+	citationRegex = regexp.MustCompile(`\[Doc:\s*([^\]]+)\]|\[Sources?:?\s*(\[?\d{1,4}\]?(?:\s*[,;]\s*(?:Source:?\s*)?\[?\d{1,4}\]?)*)\]`)
+	// docSeparator separates documents in one bracket: `[Doc: a.md#X, Doc: b.md]`. A plain comma may be
+	// part of a section title.
+	docSeparator = regexp.MustCompile(`\s*[,;]\s*Doc:\s*`)
+	numberRegex  = regexp.MustCompile(`\d+`)
+)
 
 // contextSectionSeparator separates path and section in the context block labels
 // (`Document: <path> > <section>`); models often copy that form into their citations.
@@ -30,26 +37,26 @@ func ExtractCitations(text string) []model.SourceCitation {
 
 	seen := make(map[string]bool)
 	var citations []model.SourceCitation
+	add := func(path, sec string) {
+		key := path + "#" + sec
+		if path != "" && !seen[key] {
+			seen[key] = true
+			citations = append(citations, model.SourceCitation{Path: path, Section: sec})
+		}
+	}
 
 	for _, m := range matches {
-		path := strings.TrimSpace(m[1])
-		sec := strings.TrimSpace(m[2])
-		if m[3] != "" {
-			path = m[3]
+		for _, n := range numberRegex.FindAllString(m[2], -1) {
+			add(n, "")
 		}
-		if sec == "" {
-			if p, s, ok := strings.Cut(path, contextSectionSeparator); ok {
-				path, sec = strings.TrimSpace(p), strings.TrimSpace(s)
+		for _, doc := range docSeparator.Split(m[1], -1) {
+			path, sec, _ := strings.Cut(doc, "#")
+			if strings.TrimSpace(sec) == "" {
+				if p, s, ok := strings.Cut(path, contextSectionSeparator); ok {
+					path, sec = p, s
+				}
 			}
-		}
-
-		key := path + "#" + sec
-		if !seen[key] {
-			seen[key] = true
-			citations = append(citations, model.SourceCitation{
-				Path:    path,
-				Section: sec,
-			})
+			add(strings.TrimSpace(path), strings.TrimSpace(sec))
 		}
 	}
 
