@@ -199,7 +199,7 @@ export class PromptBar {
   }
 
   /** md-api re-reads the collection per request; reloading on focus shows edits without a restart. */
-  protected reload(): void {
+  reload(): void {
     void this.load();
   }
 

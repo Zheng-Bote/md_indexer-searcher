@@ -12,6 +12,7 @@ import {
   ModelsResponse,
   ModelTestResult,
   PromptCollection,
+  PromptPreset,
   ProviderErrorKind,
   RetrievalScope,
   SearchResult,
@@ -25,6 +26,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly kind?: ProviderErrorKind,
+    /** HTTP status of the response. */
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -62,6 +65,15 @@ export class ApiClient {
   /** Modes and question templates of the prompt collection; md-api re-reads the file per call. */
   listPrompts(): Promise<PromptCollection> {
     return this.request<PromptCollection>('/api/ai/prompts');
+  }
+
+  /** Appends a question template to the prompt collection; status 409 when the id is taken. */
+  addTemplate(template: { id: string; label: string; template: string }): Promise<PromptPreset> {
+    return this.request<PromptPreset>('/api/ai/prompts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(template),
+    });
   }
 
   /** Asks a question; without `model` md-api answers with its default local model. */
@@ -189,6 +201,7 @@ export class ApiClient {
       throw new ApiError(
         body.error ?? `md-api antwortete mit HTTP ${response.status}.`,
         body.error_kind,
+        response.status,
       );
     }
     return body.data;

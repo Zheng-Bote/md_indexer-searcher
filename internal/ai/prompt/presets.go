@@ -62,16 +62,14 @@ func LoadPresets(path string) (*Collection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read prompts %s: %w", path, err)
 	}
-	var file struct {
-		Prompts []Preset `yaml:"prompts"`
-	}
-	if err := yaml.Unmarshal(data, &file); err != nil {
+	entries, err := parsePresets(data)
+	if err != nil {
 		return nil, fmt.Errorf("parse prompts %s: %w", path, err)
 	}
 
 	c := &Collection{}
 	seen := make(map[string]bool)
-	for i, p := range file.Prompts {
+	for i, p := range entries {
 		p.Source = "global"
 		if err := validate(p); err != nil {
 			c.Errors = append(c.Errors, fmt.Sprintf("%s: entry %d (%q): %v", path, i+1, p.ID, err))
@@ -85,6 +83,15 @@ func LoadPresets(path string) (*Collection, error) {
 		c.Presets = append(c.Presets, p)
 	}
 	return c, nil
+}
+
+// parsePresets reads all entries of a prompt file, including invalid ones.
+func parsePresets(data []byte) ([]Preset, error) {
+	var file struct {
+		Prompts []Preset `yaml:"prompts"`
+	}
+	err := yaml.Unmarshal(data, &file)
+	return file.Prompts, err
 }
 
 func validate(p Preset) error {

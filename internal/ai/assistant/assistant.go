@@ -252,6 +252,14 @@ func (a *Assistant) Presets() (*prompt.Collection, error) {
 	return prompt.LoadPresets(a.promptsPath)
 }
 
+// AddTemplate appends a question template to the prompt collection.
+func (a *Assistant) AddTemplate(id, label, template string) (prompt.Preset, error) {
+	if a.promptsPath == "" {
+		return prompt.Preset{}, errors.New("no prompt collection configured")
+	}
+	return prompt.AddTemplate(a.promptsPath, id, label, template)
+}
+
 // WithPrompts reads mode presets from the prompt collection at path (see config.PromptsPath).
 func (a *Assistant) WithPrompts(path string) *Assistant {
 	a.promptsPath = path
