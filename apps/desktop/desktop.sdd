@@ -30,9 +30,10 @@ Must:
   Sanitize rendered Markdown answers and documents before inserting HTML into the DOM.
   Require explicit per-session user consent before sending vault excerpts to a cloud LLM provider.
   Open a document's original source (frontmatter `source`, resolved by `md-api`) only through the OS default application, and only for http(s) URLs or existing absolute files with an allowlisted document extension, re-checked in Rust.
+  Export answers only to Markdown files picked in the native save dialog, in the format of `md-ai ask --out`.
 
 Must not:
-  Read or write vault Markdown files or open the SQLite index database directly from TypeScript or Rust.
+  Read or write vault Markdown files or open the SQLite index database directly from TypeScript or Rust, except for writing an answer export as a new file the user confirmed for a target inside the vault.
   Read the contents of original source files or open executables, scripts, or app bundles.
   Store or log cloud API keys in `settings.json` or pass them as command-line arguments to sidecars.
 
