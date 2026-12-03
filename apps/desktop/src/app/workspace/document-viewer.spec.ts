@@ -6,6 +6,7 @@ import { ApiClient } from '../core/api-client.service';
 import { DocumentView } from '../core/api.types';
 import { BackendService } from '../core/backend.service';
 import { DocumentViewer, SourceRef } from './document-viewer';
+import { MermaidRenderer } from './mermaid-renderer.service';
 
 const docs: Record<string, DocumentView> = {
   '/vault/A.md': {
@@ -24,6 +25,13 @@ const docs: Record<string, DocumentView> = {
     links: [{ target: 'C', path: '/vault/C.md' }],
   },
   '/vault/C.md': { id: 'c', path: '/vault/C.md', title: 'C', markdown: '# C', links: null },
+  '/vault/Plan.md': {
+    id: 'plan',
+    path: '/vault/Plan.md',
+    title: 'Plan',
+    markdown: '# Plan\n\n```mermaid\ngantt\n```\n\n## Details',
+    links: null,
+  },
   '/vault/Book.md': {
     id: 'book',
     path: '/vault/Book.md',
@@ -65,6 +73,10 @@ describe('DocumentViewer', () => {
     openSource = vi.fn<(target: string) => Promise<void>>().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: MermaidRenderer,
+          useValue: { render: async () => ({ src: 'data:,x', width: 4, height: 2 }) },
+        },
         { provide: BackendService, useValue: { openSource: (t: string) => openSource(t) } },
         {
           provide: ApiClient,
@@ -99,6 +111,14 @@ describe('DocumentViewer', () => {
   const title = () => el.querySelector('#document-title')?.textContent?.trim();
   const button = (label: string) =>
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
+
+  it('shows Mermaid blocks as diagrams and returns to the cited section', async () => {
+    await open({ path: '/vault/Plan.md', section: 'Details' });
+    await new Promise((r) => setTimeout(r));
+
+    expect(el.querySelectorAll('article img').length).toBe(2);
+    expect(scrolled).toEqual(['Details', 'Details']);
+  });
 
   it('renders the document sanitized, without frontmatter, and scrolls to the cited section', async () => {
     await open({ path: '/vault/A.md', section: 'Setup' });

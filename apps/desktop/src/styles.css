@@ -136,3 +136,27 @@
   border: 1px solid var(--border);
   padding: 0.25rem 0.5rem;
 }
+
+/* Mermaid diagrams are drawn once per color scheme; the code stays available below them. */
+.mermaid-diagram img {
+  max-width: 100%;
+  height: auto;
+}
+.mermaid-diagram .mermaid-dark,
+:root.dark .mermaid-diagram .mermaid-light {
+  display: none;
+}
+:root.dark .mermaid-diagram .mermaid-dark {
+  display: block;
+}
+.mermaid-diagram summary,
+.mermaid-diagram button {
+  cursor: pointer;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mermaid-error {
+  color: var(--destructive);
+  font-size: 0.75rem;
+}

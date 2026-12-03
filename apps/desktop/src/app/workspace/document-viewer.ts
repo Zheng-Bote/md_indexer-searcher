@@ -23,6 +23,7 @@ import { ApiClient } from '../core/api-client.service';
 import { DocumentSource, DocumentView } from '../core/api.types';
 import { BackendService } from '../core/backend.service';
 import { DOC_LINK_PREFIX, renderDocument } from './markdown-document';
+import { MermaidDiagrams } from './mermaid-diagrams';
 
 /** A document to show, optionally scrolled to a section heading. */
 export interface SourceRef {
@@ -33,7 +34,7 @@ export interface SourceRef {
 
 @Component({
   selector: 'app-document-viewer',
-  imports: [HlmAlertImports, HlmButtonImports, HlmSpinnerImports],
+  imports: [HlmAlertImports, HlmButtonImports, HlmSpinnerImports, MermaidDiagrams],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="bg-background/80 fixed inset-0 z-40 backdrop-blur-sm" aria-hidden="true"></div>
@@ -98,6 +99,8 @@ export interface SourceRef {
           <article
             class="answer-markdown"
             [innerHTML]="html()"
+            [appMermaidDiagrams]="html()"
+            (diagramsDrawn)="keepSectionInView()"
             (click)="onContentClick($event)"
           ></article>
           @if (backlinks().length > 0) {
@@ -153,6 +156,8 @@ export class DocumentViewer {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
   private requestId = 0;
+  /** Scroll position set by `reveal`, to tell whether the user has scrolled since. */
+  private revealedTop = 0;
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
@@ -244,6 +249,13 @@ export class DocumentViewer {
     afterNextRender(() => this.reveal(ref.section), { injector: this.injector });
   }
 
+  /** Diagrams above the cited section move it; scroll there again unless the user has scrolled. */
+  protected keepSectionInView(): void {
+    if (this.content().nativeElement.scrollTop === this.revealedTop) {
+      this.reveal(this.current().section);
+    }
+  }
+
   /** Scrolls to the cited section, or to the top for documents opened via wikilink. */
   private reveal(section: string | undefined): void {
     const container = this.content().nativeElement;
@@ -257,5 +269,6 @@ export class DocumentViewer {
     } else {
       container.scrollTop = 0;
     }
+    this.revealedTop = container.scrollTop;
   }
 }

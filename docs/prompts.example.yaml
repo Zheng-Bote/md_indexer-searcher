@@ -68,6 +68,22 @@ prompts:
     system_append: |
       Answer in at most five sentences or bullet points.
 
+  - id: bullets
+    label: "Antwort als Stichpunkte"
+    kind: mode
+    system_append: |
+      Answer as a short bullet list, one fact per bullet, each with its [Doc: ...] citation.
+
+  - id: mermaid
+    label: "Antwort als Mermaid-Diagramm"
+    description: "Zeichnet Komponenten und Abläufe als Diagramm (Darstellung in der Desktop-App)"
+    kind: mode
+    system_append: |
+      Show the answer as one Mermaid diagram in a ```mermaid code block (flowchart or
+      sequenceDiagram). Put node labels in double quotes, e.g. A["Auth Service"]. Never write
+      [Doc: ...] citations inside the code block; explain the diagram below it in a few sentences
+      and cite the sources there.
+
   # --- Question templates ------------------------------------------------------------------------
   - id: depends-on
     label: "Was hängt ab von …?"

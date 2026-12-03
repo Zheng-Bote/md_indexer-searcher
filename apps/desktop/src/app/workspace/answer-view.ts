@@ -7,11 +7,12 @@ import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { marked } from 'marked';
 import { Answer, RetrievalScope, SourceCitation, Usage } from '../core/api.types';
+import { MermaidDiagrams } from './mermaid-diagrams';
 import { providerLabel } from './model-options';
 
 @Component({
   selector: 'app-answer-view',
-  imports: [HlmAlertImports, HlmCardImports, HlmBadgeImports],
+  imports: [HlmAlertImports, HlmCardImports, HlmBadgeImports, MermaidDiagrams],
   template: `
     <section hlmCard aria-labelledby="answer-title">
       <div hlmCardHeader>
@@ -28,7 +29,7 @@ import { providerLabel } from './model-options';
       </div>
       <div hlmCardContent class="flex flex-col gap-5">
         <!-- Rendered via [innerHTML], so Angular's sanitizer strips scripts and event handlers. -->
-        <div class="answer-markdown" [innerHTML]="html()"></div>
+        <div class="answer-markdown" [innerHTML]="html()" [appMermaidDiagrams]="html()"></div>
 
         @if (sources().length > 0) {
           <div>

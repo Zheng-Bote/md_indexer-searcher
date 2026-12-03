@@ -27,7 +27,7 @@ Must:
   Restrict questions to folders and tags only via the `scope` of `md-api`; folder and tag suggestions come from `GET /api/folders` and `GET /api/tags`.
   Keep the WebView Content Security Policy restricted to local Tauri IPC (`connect-src ipc: http://ipc.localhost`).
   Terminate all spawned sidecar processes when the application exits.
-  Sanitize rendered Markdown answers and documents before inserting HTML into the DOM.
+  Sanitize rendered Markdown answers and documents before inserting HTML into the DOM; show diagrams drawn from them only as images.
   Require explicit per-session user consent before sending vault excerpts to a cloud LLM provider.
   Open a document's original source (frontmatter `source`, resolved by `md-api`) only through the OS default application, and only for http(s) URLs or existing absolute files with an allowlisted document extension, re-checked in Rust.
   Export answers only to Markdown files picked in the native save dialog, in the format of `md-ai ask --out`.
