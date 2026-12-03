@@ -246,6 +246,22 @@ _(The exact specification is documented in the included `openapi.yaml` file)._
 
 A Tauri v2 + Angular + Spartan-ng desktop client: pick a vault folder, choose the generation and embedding model, and ask questions. It runs `md-indexer` and `md-api` as local sidecars (bound to `127.0.0.1`) and uses the vault's own database (`<vault>/.md_indexer/`, see "Database Location"); databases from earlier app versions are moved there once. Changing the vault, the embedding model or the `.env` file restarts the sidecars; the answer model is sent with each question (local Ollama models grouped by size, cloud models per provider, see "Cloud LLM Providers"). "geladen" marks local models that answer without a cold start (updated after each answer); "Modelle neu laden" refreshes the list without a restart; a saved model that is no longer available is reported (a missing answer model falls back to md-api's default local model, a missing embedding model is never changed automatically), and without a running Ollama the cloud models stay selectable. Cited sources open in an inline Markdown viewer; wikilinks navigate within the vault, and "Zurück"/"Schließen" return to the unchanged answer. Documents converted from an original file (frontmatter `source`, e.g. `source: "../All_about_Microservices.pdf"`) show that file in parentheses in source lists and search hits, and the viewer links "Originalquelle" to open it with the system's default application (document file types and http(s) URLs only). "Als Markdown exportieren" below an answer saves it with question, metadata, sources and knowledge gaps as a Markdown file (with a warning when the target is inside the open vault, where it would be indexed); "In Zwischenablage kopieren (Markdown)" copies the same text. 👍/👎 below an answer rates it, with an optional comment (see [evaluation](#evaluating-answer-quality-md-ai-eval)). Mermaid code blocks in answers and documents are shown as diagrams (try the mode "Antwort als Mermaid-Diagramm" of `docs/prompts.example.yaml`).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/app-answer-dark.png">
+  <img src="docs/img/app-answer.png" width="800" alt="Desktop app: answer with cited sources, knowledge gaps and rating">
+</picture>
+
+<details>
+<summary>More screenshots: Mermaid diagram, knowledge gap report, document viewer</summary>
+
+<img src="docs/img/app-mermaid.png" width="800" alt="Answer as Mermaid sequence diagram">
+
+<img src="docs/img/app-knowledge-gaps.png" width="800" alt="Knowledge gap report with missing documents, broken links, undecided ADRs and unlinked documents">
+
+<img src="docs/img/app-document.png" width="800" alt="Document viewer with links between notes">
+
+</details>
+
 ```bash
 make desktop-dev   # build sidecars and start the app in dev mode
 make desktop       # build installable bundles
