@@ -70,6 +70,25 @@ func TestExtractCitations_NumberedReferences(t *testing.T) {
 	}
 }
 
+func TestExtractCitations_SeveralSourcesInOneBracket(t *testing.T) {
+	text := `A [Source: 3, 5, 19], B [Sources: 1; 2], C [Source [7], Source [8]],
+D [Doc: db.md#User Database, Doc: auth.md#Login, Logout & More; Doc: /v/x.md > Setup, Doc: y.md], E [Source: 3 apples].`
+
+	got := ExtractCitations(text)
+	want := []struct{ path, section string }{
+		{"3", ""}, {"5", ""}, {"19", ""}, {"1", ""}, {"2", ""}, {"7", ""}, {"8", ""},
+		{"db.md", "User Database"}, {"auth.md", "Login, Logout & More"}, {"/v/x.md", "Setup"}, {"y.md", ""},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d citations, got %+v", len(want), got)
+	}
+	for i, w := range want {
+		if got[i].Path != w.path || got[i].Section != w.section {
+			t.Errorf("citation %d = %+v, want %s # %s", i, got[i], w.path, w.section)
+		}
+	}
+}
+
 func TestBlockNumber(t *testing.T) {
 	for in, want := range map[string]int{"1": 1, "12": 12, "0": 0, "": 0, "a1": 0, "docs/1.md": 0, "12345": 0} {
 		n, ok := BlockNumber(in)
