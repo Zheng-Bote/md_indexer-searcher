@@ -697,7 +697,7 @@ var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print md-ai version",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("md-ai v0.8.0 (grounded RAG assistant)")
+		fmt.Println("md-ai v0.8.1 (grounded RAG assistant)")
 	},
 }
 

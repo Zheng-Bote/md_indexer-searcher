@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.8.1] - 2026-12-03
+
 ### Fixed
 - **Citations with several sources (`#123`):** `[Source: 3, 5, 19]` and `[Doc: a.md#X, Doc: b.md#Y]` now count every listed source as cited; before, they were ignored or only the first document counted.
 - **Recommended model was cut off:** Long model names in the sidebar's recommendation wrap instead of running out of the sidebar.
