@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Recommended model was cut off:** Long model names in the sidebar's recommendation wrap instead of running out of the sidebar.
+
 ## [v0.8.0] - 2026-12-03
 
 ### Added

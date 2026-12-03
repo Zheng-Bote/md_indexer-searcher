@@ -70,7 +70,7 @@ const NO_EMBEDDING = '';
                     type="button"
                     hlmBadge
                     [variant]="isAnswerSelected(local.ref) ? 'default' : 'outline'"
-                    class="cursor-pointer"
+                    class="h-auto max-w-full cursor-pointer text-start wrap-anywhere whitespace-normal"
                     [disabled]="disabled()"
                     (click)="applyAnswerRecommendation(local.ref)"
                   >
@@ -82,7 +82,7 @@ const NO_EMBEDDING = '';
                     type="button"
                     hlmBadge
                     [variant]="isAnswerSelected(cloud.ref) ? 'default' : 'outline'"
-                    class="cursor-pointer"
+                    class="h-auto max-w-full cursor-pointer text-start wrap-anywhere whitespace-normal"
                     [disabled]="disabled()"
                     (click)="applyAnswerRecommendation(cloud.ref)"
                   >
@@ -142,7 +142,7 @@ const NO_EMBEDDING = '';
               type="button"
               hlmBadge
               [variant]="isEmbeddingSelected(emb.name) ? 'default' : 'outline'"
-              class="cursor-pointer"
+              class="h-auto max-w-full cursor-pointer text-start wrap-anywhere whitespace-normal"
               [disabled]="disabled()"
               (click)="onEmbeddingModel(emb.name)"
             >
