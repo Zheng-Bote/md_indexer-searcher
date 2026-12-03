@@ -334,6 +334,60 @@ paths:
                         type: string
                         enum: [auth, rate_limit, refusal, truncated, timeout, unavailable]
 
+  /api/ai/feedback:
+    post:
+      summary: Rate an AI Answer
+      description: >
+        Stores the rating in a local file per vault in the user data directory, never in the vault or the
+        index and never sent to external services. Requires `-ai` and an indexed vault.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating, question, answer]
+              properties:
+                id:
+                  type: string
+                  description: Id of an earlier rating to replace
+                rating:
+                  type: string
+                  enum: [up, down]
+                comment:
+                  type: string
+                question:
+                  type: string
+                answer:
+                  type: string
+                intent:
+                  type: string
+                model:
+                  type: string
+                provider:
+                  type: string
+                mode_id:
+                  type: string
+                sources:
+                  type: array
+                  description: Cited documents
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                      section:
+                        type: string
+      responses:
+        '200':
+          description: The stored rating with `id`, `time` and `vault`
+        '400':
+          description: Invalid rating
+        '415':
+          description: Content-Type is not application/json
+        '501':
+          description: AI assistant not configured or vault not indexed
+
   /api/ai/prompts:
     get:
       summary: Prompt Collection (Modes and Question Templates)

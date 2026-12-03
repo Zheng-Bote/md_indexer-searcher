@@ -24,6 +24,7 @@ import (
 	"github.com/md-indexer/internal/ai/conversation"
 	"github.com/md-indexer/internal/ai/eval"
 	"github.com/md-indexer/internal/ai/export"
+	"github.com/md-indexer/internal/ai/feedback"
 	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/hybrid"
 	"github.com/md-indexer/internal/ai/model"
@@ -100,6 +101,8 @@ func init() {
 	gapsCmd.AddCommand(gapsReportCmd)
 	gapsReportCmd.Flags().IntVar(&gapsLimit, "limit", 50, "Findings listed per category (0 = all)")
 	gapsReportCmd.Flags().BoolVar(&gapsWithLLM, "with-llm", false, "Also ask the model which aspects the largest folders may lack (sends the titles of their notes)")
+	rootCmd.AddCommand(feedbackCmd)
+	feedbackCmd.AddCommand(feedbackListCmd, feedbackDeleteCmd, feedbackExportCmd)
 	rootCmd.AddCommand(promptsCmd)
 	rootCmd.AddCommand(evalCmd)
 	evalCmd.Flags().StringVar(&evalModels, "models", "", "Comma-separated models to compare (name, or provider/name for cloud models); default: --model")
@@ -605,6 +608,87 @@ var gapsReportCmd = &cobra.Command{
 			return enc.Encode(report)
 		}
 		fmt.Print(report.Markdown())
+		return nil
+	},
+}
+
+var feedbackCmd = &cobra.Command{
+	Use:   "feedback",
+	Short: "List, delete or export the ratings of AI answers",
+	Long: `Ratings given in the desktop app are stored in the user data directory, one file per vault (--vault or
+--db). They are never sent anywhere.`,
+}
+
+// openFeedback needs no index, so ratings stay accessible after it was deleted.
+func openFeedback() (*feedback.Store, []feedback.Entry, error) {
+	if cfgFile != "" {
+		if err := cfg.LoadFromFile(cfgFile); err != nil {
+			return nil, nil, fmt.Errorf("failed to load config %s: %w", cfgFile, err)
+		}
+	}
+	store, err := feedback.Open(vaultDir, cfg.DBPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	entries, err := store.List()
+	return store, entries, err
+}
+
+var feedbackListCmd = &cobra.Command{
+	Use:   "list",
+	Short: "List the rated answers of the vault",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		_, entries, err := openFeedback()
+		if err != nil {
+			return err
+		}
+		if cfg.JSONOutput {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(entries)
+		}
+		for _, e := range entries {
+			fmt.Printf("%s  %s  %-4s  %s", e.ID, e.Time.Local().Format("2006-01-02 15:04"), e.Rating, strings.Join(strings.Fields(e.Question), " "))
+			if e.Comment != "" {
+				fmt.Printf("  (%s)", strings.Join(strings.Fields(e.Comment), " "))
+			}
+			fmt.Println()
+		}
+		return nil
+	},
+}
+
+var feedbackDeleteCmd = &cobra.Command{
+	Use:   "delete <id>...",
+	Short: "Delete rated answers",
+	Args:  cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		store, _, err := openFeedback()
+		if err != nil {
+			return err
+		}
+		return store.Delete(args...)
+	},
+}
+
+var feedbackExportCmd = &cobra.Command{
+	Use:   "export",
+	Short: "Print the rated answers as cases for 'md-ai eval', for manual review",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		_, entries, err := openFeedback()
+		if err != nil {
+			return err
+		}
+		if len(entries) == 0 {
+			return fmt.Errorf("no rated answers for this vault")
+		}
+		text, err := feedback.ExportCases(entries)
+		if err != nil {
+			return err
+		}
+		fmt.Print(text)
 		return nil
 	},
 }

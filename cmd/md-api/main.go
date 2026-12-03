@@ -16,6 +16,7 @@ import (
 	"github.com/md-indexer/internal/ai/classifier"
 	"github.com/md-indexer/internal/ai/config"
 	"github.com/md-indexer/internal/ai/contextbuilder"
+	"github.com/md-indexer/internal/ai/feedback"
 	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/api/rest"
@@ -51,6 +52,7 @@ func main() {
 	flag.Parse()
 
 	indexed := true
+	explicitDB := *dbPath
 	if *dbPath == "" {
 		path, ok, err := resolveDBOrMemory(*vault, *allowUnindexed)
 		if err != nil {
@@ -123,6 +125,13 @@ func main() {
 			WithGapReport(func(ctx context.Context, limit int) (*gaps.Report, error) {
 				return gaps.BuildReport(ctx, repo.GetDB(), active.EmbeddingModel, limit)
 			})
+		if indexed {
+			if store, err := feedback.Open(*vault, explicitDB); err != nil {
+				log.Warn().Err(err).Msg("Answers cannot be rated")
+			} else {
+				server.WithFeedback(store)
+			}
+		}
 		log.Info().Str("model", aiCfg.Model).Str("retriever", aiCfg.Retriever).Msg("AI Assistant endpoint /api/ai/ask enabled")
 	}
 

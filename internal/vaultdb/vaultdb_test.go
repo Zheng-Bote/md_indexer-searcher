@@ -180,3 +180,22 @@ func writeFile(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+func TestFeedbackPath_SameFileForVaultAndItsDatabase(t *testing.T) {
+	vault, dataDir := setup(t)
+	byVault, root, err := FeedbackPath(vault, "", dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := Vault(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDB, _, err := FeedbackPath("", LocalPath(resolved), dataDir)
+	if err != nil || byDB != byVault || root != resolved {
+		t.Errorf("got %s and %s (vault %s), %v", byVault, byDB, root, err)
+	}
+	if other, _, _ := FeedbackPath("", filepath.Join(dataDir, "other.db"), dataDir); other == byVault {
+		t.Error("another database must have its own feedback")
+	}
+}

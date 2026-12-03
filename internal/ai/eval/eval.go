@@ -26,13 +26,13 @@ type Case struct {
 	Question string `yaml:"question" json:"question"`
 	// ExpectSources are documents that should be delivered and cited, matched by file name or path
 	// suffix (case-insensitive), e.g. "AuthService.md" or "docs/adr/001-sqlite.md".
-	ExpectSources []string `yaml:"expect_sources" json:"expect_sources,omitempty"`
+	ExpectSources []string `yaml:"expect_sources,omitempty" json:"expect_sources,omitempty"`
 	// ExpectFacts are case-insensitive regular expressions a correct answer matches.
-	ExpectFacts []string `yaml:"expect_facts" json:"expect_facts,omitempty"`
+	ExpectFacts []string `yaml:"expect_facts,omitempty" json:"expect_facts,omitempty"`
 	// ExpectGap marks questions the vault cannot answer; the answer should say so.
-	ExpectGap bool `yaml:"expect_gap" json:"expect_gap,omitempty"`
+	ExpectGap bool `yaml:"expect_gap,omitempty" json:"expect_gap,omitempty"`
 	// ModeID answers this case in a mode preset, unless the run sets modes.
-	ModeID string `yaml:"mode_id" json:"mode_id,omitempty"`
+	ModeID string `yaml:"mode_id,omitempty" json:"mode_id,omitempty"`
 }
 
 // Suite is an evaluation file.

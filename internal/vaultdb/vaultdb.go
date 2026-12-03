@@ -51,8 +51,32 @@ func LocalPath(vault string) string {
 // FallbackPath returns <dataDir>/md-indexer/vaults/<key>.db, where key is the first 16 hex
 // characters of the SHA-256 of the resolved vault path.
 func FallbackPath(vault, dataDir string) string {
+	return filepath.Join(dataDir, "md-indexer", "vaults", vaultKey(vault)+".db")
+}
+
+func vaultKey(vault string) string {
 	sum := sha256.Sum256([]byte(vault))
-	return filepath.Join(dataDir, "md-indexer", "vaults", hex.EncodeToString(sum[:8])+".db")
+	return hex.EncodeToString(sum[:8])
+}
+
+// FeedbackPath returns the file <dataDir>/md-indexer/feedback/<key>.jsonl for ratings of AI answers and
+// the vault they belong to. With an explicit database db, that is the vault holding it, or db itself for
+// a database elsewhere. The index does not have to exist.
+func FeedbackPath(dir, db, dataDir string) (path, vault string, err error) {
+	if db == "" {
+		vault, err = Vault(dir)
+	} else if vault, err = filepath.Abs(db); err == nil {
+		if resolved, err := filepath.EvalSymlinks(filepath.Dir(vault)); err == nil {
+			vault = filepath.Join(resolved, filepath.Base(vault))
+		}
+		if folder := filepath.Dir(vault); filepath.Base(folder) == DirName {
+			vault = filepath.Dir(folder)
+		}
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(dataDir, "md-indexer", "feedback", vaultKey(vault)+".jsonl"), vault, nil
 }
 
 // UserDataDir returns the per-user data directory of the current platform.

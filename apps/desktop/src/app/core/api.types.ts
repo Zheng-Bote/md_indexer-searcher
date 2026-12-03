@@ -230,6 +230,21 @@ export interface GapReport {
   categories: GapCategory[];
 }
 
+/** Rating of an answer for POST /api/ai/feedback; with the `id` of an earlier rating it replaces that one. */
+export interface AnswerRating {
+  id?: string;
+  rating: 'up' | 'down';
+  comment: string;
+  question: string;
+  answer: string;
+  intent: string;
+  model: string;
+  provider?: string;
+  mode_id: string;
+  /** Cited documents only. */
+  sources: CitationRef[];
+}
+
 /** Payload of GET /api/folders. */
 export interface FolderList {
   folders: { path: string; documents: number }[] | null;
