@@ -438,6 +438,79 @@ paths:
         '501':
           description: AI assistant not configured
 
+  /api/ai/gaps/report:
+    get:
+      summary: Knowledge Gap Report
+      description: >
+        Checks the whole index without an LLM: things mentioned in several documents without a document of
+        their own, broken links, ADRs without status or proposed for 90 days, documents with missing
+        embeddings (if vectors are enabled) and documents without links. Requires `-ai`.
+      parameters:
+        - name: limit
+          in: query
+          description: Findings listed per category (0 = all)
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      documents:
+                        type: integer
+                        description: Number of checked documents
+                      categories:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              enum: [missing_documents, broken_links, adr_status, missing_embeddings, orphans]
+                            label:
+                              type: string
+                            total:
+                              type: integer
+                              description: All findings, including those cut off by `limit`
+                            findings:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  name:
+                                    type: string
+                                    description: The missing document; empty when the document itself has the problem
+                                  note:
+                                    type: string
+                                  documents:
+                                    type: array
+                                    description: Affected documents (at most 10)
+                                    items:
+                                      type: object
+                                      properties:
+                                        path:
+                                          type: string
+                                        title:
+                                          type: string
+                                  document_count:
+                                    type: integer
+                                  source:
+                                    type: string
+                                    enum: [index]
+        '400':
+          description: Invalid limit
+        '501':
+          description: AI assistant not configured
+
   /api/ai/models:
     get:
       summary: List Available LLM Models

@@ -16,6 +16,7 @@ import (
 	"github.com/md-indexer/internal/ai/classifier"
 	"github.com/md-indexer/internal/ai/config"
 	"github.com/md-indexer/internal/ai/contextbuilder"
+	"github.com/md-indexer/internal/ai/gaps"
 	"github.com/md-indexer/internal/ai/provider"
 	"github.com/md-indexer/internal/api/rest"
 	"github.com/md-indexer/internal/netaddr"
@@ -118,7 +119,10 @@ func main() {
 		if aiCfg.EnableVectors {
 			active.EmbeddingModel = aiCfg.EmbeddingModel
 		}
-		server.WithAssistant(asst).WithModelLister(registry, active)
+		server.WithAssistant(asst).WithModelLister(registry, active).
+			WithGapReport(func(ctx context.Context, limit int) (*gaps.Report, error) {
+				return gaps.BuildReport(ctx, repo.GetDB(), active.EmbeddingModel, limit)
+			})
 		log.Info().Str("model", aiCfg.Model).Str("retriever", aiCfg.Retriever).Msg("AI Assistant endpoint /api/ai/ask enabled")
 	}
 

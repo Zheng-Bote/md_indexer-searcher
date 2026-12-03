@@ -233,6 +233,7 @@ make api-run
 - `POST /api/ai/ask/stream`: Server-Sent Events (`text/event-stream`) variant of `/api/ai/ask` streaming `token`, `reset`, `done`, and `error` events; `reset` tells the client to discard the tokens received so far because they were model reasoning (models that ignore `think: false` and end their reasoning with `</think>`)
 - `POST /api/ai/models/test`: Connectivity, credential, and latency (`duration_ms`) probe for the selected answer model without vault context
 - `GET /api/ai/prompts`: Prompt collection (answer modes and question templates) from `~/.config/md-indexer/prompts.yaml` (see `docs/prompts.example.yaml`), read on every request; `POST /api/ai/ask` and `/api/ai/ask/stream` accept `mode_id` to answer in a mode and `scope` (`{"paths": ["docs/adr/**"], "tags": ["security"]}`) to search only part of the vault; modes can define a scope as well
+- `GET /api/ai/gaps/report`: Knowledge gaps of the whole vault, found in the index without an LLM (`?limit=` findings per category, default 50); the desktop app shows them under "Wissenslücken im Vault"
 - `POST /api/ai/prompts`: Append a question template (`id`, `label`, `template` with `{{placeholders}}`) to that file; comments and order are kept, an existing `id` returns 409. The desktop app uses it for "Als Vorlage speichern" below the question field
 - `GET /api/ai/models`: Local Ollama models (classified as generation/embedding/both from Ollama's capabilities and as local/cloud, with parameter size) plus the configured cloud models, and the default generation/embedding model (requires `-ai`); local models currently loaded in memory carry `loaded: true`; if Ollama is unreachable, only the cloud models are returned together with `local_error`
 
@@ -388,6 +389,9 @@ Sources:
 
 # Audit all indexed Service, Component, and Pipeline entities for documentation gaps
 ./bin/md-ai gaps --db knowledge.db
+
+# Report the knowledge gaps of the whole vault as Markdown (--json for JSON); --with-llm adds suggestions of the model
+./bin/md-ai gaps report --db knowledge.db
 ```
 
 #### Interactive Terminal Session (`chat`)

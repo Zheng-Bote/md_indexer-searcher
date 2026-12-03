@@ -10,6 +10,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.8.6
 	github.com/yuin/goldmark-meta v1.1.0
+	golang.org/x/text v0.27.0
 	gopkg.in/yaml.v2 v2.3.0
 	modernc.org/sqlite v1.60.1
 )

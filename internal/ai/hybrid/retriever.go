@@ -452,6 +452,11 @@ func topDocuments(n int, lists ...[]Candidate) []string {
 // adrPattern matches "ADR" as a word (ADR-003, docs/adr/...), not inside words like "Badradio".
 var adrPattern = regexp.MustCompile(`(?i)(^|[^\pL\pN])adr([^\pL]|$)`)
 
+// IsADR reports whether a document title or path names an Architecture Decision Record.
+func IsADR(name string) bool {
+	return adrPattern.MatchString(name)
+}
+
 // strategy keeps the classic retriever's "adr" marker so the context builder can prioritise decision records.
 func strategy(c Candidate) string {
 	if adrPattern.MatchString(c.Path) || adrPattern.MatchString(c.Title) {

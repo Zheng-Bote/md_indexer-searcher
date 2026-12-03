@@ -207,6 +207,29 @@ export interface VaultStats {
   embedding_model?: string;
 }
 
+/** One gap: a missing thing (`name`) with the documents mentioning it, or a document with a problem. */
+export interface GapFinding {
+  name?: string;
+  note?: string;
+  documents: { path: string; title: string }[];
+  /** Number of affected documents; `documents` may list fewer. */
+  document_count: number;
+}
+
+/** Findings of one kind; `total` also counts those not listed. */
+export interface GapCategory {
+  id: string;
+  label: string;
+  total: number;
+  findings: GapFinding[];
+}
+
+/** Payload of GET /api/ai/gaps/report. */
+export interface GapReport {
+  documents: number;
+  categories: GapCategory[];
+}
+
 /** Payload of GET /api/folders. */
 export interface FolderList {
   folders: { path: string; documents: number }[] | null;
