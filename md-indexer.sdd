@@ -15,6 +15,7 @@ Structure:
   ./cmd/md-search: md-search CLI explorer
   ./cmd/md-api: md-api HTTP REST server for search, graph traversal, document view, and grounded AI Q&A
   ./cmd/md-ai: md-ai CLI grounded AI assistant and knowledge gap auditor
+  ./cmd/md-mcp: md-mcp Model Context Protocol (JSON-RPC 2.0) server for AI agents over Stdio and optional Streamable HTTP
   ./internal/watcher: Filesystem change monitor (read-only on Markdown files)
   ./internal/parser: Goldmark AST Markdown parser extracting frontmatter, sections, links, tags, and entities
   ./internal/service: Indexing and section embedding orchestration
@@ -24,14 +25,17 @@ Structure:
   ./internal/graph: Recursive CTE graph traversal and impact analysis engine
   ./internal/ai: Grounded RAG pipeline (classifier, hybrid retriever, secret-redacting context builder, prompt, citations, gaps, answer feedback, LLM providers)
   ./internal/api: HTTP health and REST API handlers
+  ./internal/mcp: Model Context Protocol (JSON-RPC 2.0) tool handlers and transport wiring
   ./internal/vaultdb: Vault-local and user-data fallback database path resolution
   ./internal/netaddr: Loopback-default address binding helper
+  ./plugins: Agent plugin templates (Antigravity `agy` plugin for `md-mcp`)
   ./apps/desktop: Tauri + Angular desktop client governed by ./apps/desktop/desktop.sdd
   ./specs/features: GitHub Spec Kit feature specifications, architecture plans, and task breakdowns
 
 Owns:
   ./cmd/**
   ./internal/**
+  ./plugins/**
   ./specs/**
   ./docs/**
   ./openapi.yaml
@@ -45,18 +49,18 @@ References:
 Must:
   Treat Markdown files in the vault as immutable (read-only) with a strict one-way flow from Markdown to SQLite.
   Limit writes inside a vault to `<vault>/.md_indexer/` (index database and housekeeping files); only `md-indexer` writes there. The sole exception is a new Markdown file from an AI answer export that the user explicitly confirmed for a target inside the vault.
-  Create performance indexes only from `md-indexer` (`EnsureIndexes`); `md-api` and `md-ai` must work on an index without them.
+  Create performance indexes only from `md-indexer` (`EnsureIndexes`); `md-api`, `md-ai`, and `md-mcp` must work on an index without them.
   Apply a retrieval scope (mode or request) to every retrieval source before fusion; never put documents outside the scope into the AI context or its sources.
   Extend the prompt collection through `md-api` only by appending question templates outside any vault; modes, which change the system prompt, are written by the user.
   Store ratings of AI answers only in the user data directory, outside any vault and the index database; never send them to external services.
   Keep the SQLite index rebuildable from the vault; re-indexing preserves valid section embeddings.
   Use Clean Architecture and Dependency Injection across `cmd/` and `internal/`.
-  Keep the AI layer (`./internal/ai`) read-only on the database; only the indexer and repository layer write to SQLite.
-  Apply secret redaction (`@ContextBuilder` in `./internal/ai/contextbuilder`) to all vault content before passing it to an LLM provider.
+  Keep the AI layer (`./internal/ai`) and MCP layer (`./internal/mcp`) read-only on the database; only the indexer and repository layer write to SQLite.
+  Apply secret redaction (`@ContextBuilder` in `./internal/ai/contextbuilder`) to all vault content before passing it to an LLM provider or returning it from MCP tools.
   Access LLM and embedding backends exclusively through provider interfaces (`./internal/ai/provider` and `./internal/embedding`).
   Send vault content to a cloud LLM provider only for a model explicitly selected by the user; locality (`local` vs `cloud`) is decided per model.
   Read cloud API keys only from the process environment or md_indexer's `.env` inside the Go binaries; client apps pass at most the file path.
-  Bind HTTP servers (`md-indexer`, `md-api`, and sidecars started by client apps) to the loopback interface (`127.0.0.1`) by default; listening on other interfaces requires an explicit `-host` flag and logs a warning.
+  Bind HTTP servers (`md-indexer`, `md-api`, `md-mcp --http`, and sidecars started by client apps) to the loopback interface (`127.0.0.1`) by default; listening on other interfaces requires an explicit `-host` flag and logs a warning.
   Write all code documentation and comments in English and include an `Apache-2.0` SPDX header in all source files.
   Cover new behavior with unit tests (`go test ./...`, `npm test`, `cargo test`).
 

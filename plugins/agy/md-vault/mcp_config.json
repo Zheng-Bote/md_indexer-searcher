@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "md-vault": {
+      "command": "md-mcp",
+      "args": [
+        "--vault",
+        "/path/to/your/vault"
+      ]
+    }
+  }
+}

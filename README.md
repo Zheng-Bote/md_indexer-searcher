@@ -30,7 +30,8 @@
   - [1. md-indexer (File Watcher & Indexer)](#1-md-indexer-file-watcher-indexer)
   - [2. md-search (CLI Explorer)](#2-md-search-cli-explorer)
   - [3. md-api (REST API)](#3-md-api-rest-api)
-  - [4. Desktop App (`apps/desktop`)](#4-desktop-app-appsdesktop)
+  - [4. md-mcp (Model Context Protocol Server & Antigravity Plugin)](#4-md-mcp-model-context-protocol-server--antigravity-plugin)
+  - [5. Desktop App (`apps/desktop`)](#5-desktop-app-appsdesktop)
 - [Example Use Case & Walkthrough](#example-use-case-walkthrough)
   - [1. Build All Binaries](#1-build-all-binaries)
   - [2. Index the Sample Vault](#2-index-the-sample-vault)
@@ -58,7 +59,8 @@ The system consists of the following components:
 2. **md-search**: A CLI knowledge explorer that operates on the SQLite database (without filesystem access) to perform full-text search, backlink, and graph traversal queries.
 3. **md-api**: A REST API that exposes the search and graph features over HTTP, plus the grounded AI endpoints when started with `-ai`.
 4. **md-ai**: A grounded AI assistant (Hybrid GraphRAG) on top of the index, answering with a local Ollama model or, on explicit choice, a cloud model (Ollama Cloud, OpenRouter, NVIDIA NIM, Claude, Gemini).
-5. **Desktop App** (`apps/desktop`): A Tauri + Angular + Spartan-ng client to select a vault and models and ask questions, running `md-indexer` and `md-api` as local sidecars.
+5. **md-mcp**: A read-only Model Context Protocol (JSON-RPC 2.0) server exposing vault search, hybrid GraphRAG retrieval, section-level document reading, graph traversal, and optional grounded Q&A over Stdio (default) or Streamable HTTP (`--http`), shipped with an Antigravity (`agy`) plugin template under `plugins/agy/md-vault/`.
+6. **Desktop App** (`apps/desktop`): A Tauri + Angular + Spartan-ng client to select a vault and models and ask questions, running `md-indexer` and `md-api` as local sidecars.
 
 ## Architecture
 
@@ -119,6 +121,9 @@ make build    # md-indexer
 make search   # md-search
 make api      # md-api
 make ai       # md-ai (grounded AI assistant)
+make mcp      # md-mcp (Model Context Protocol JSON-RPC 2.0 server)
+make install-mcp                                   # install md-mcp into ~/.local/bin (macOS & Linux)
+make install-agy-plugin VAULT=/path/to/vault       # install md-mcp + agy plugin into ~/.gemini/config/plugins/md-vault
 
 # Desktop app (see "Desktop App" below)
 make desktop-dev       # build md-indexer + md-api as sidecars and start the app in dev mode
@@ -154,7 +159,7 @@ Each vault gets its own index database, used by all tools and the desktop app:
 1. `<vault>/.md_indexer/md_indexer.db` (default). `md-indexer` creates the folder together with a `.gitignore` (`*`), so the database is never committed. Exclude `.md_indexer/` in sync tools (Syncthing, Nextcloud, …) as well: a SQLite file synced between machines can get corrupted.
 2. If the vault is not writable: `<user data dir>/md-indexer/vaults/<hash>.db` (`$XDG_DATA_HOME` or `~/.local/share` on Linux, `~/Library/Application Support` on macOS, `%LocalAppData%` on Windows).
 
-`md-indexer` resolves it from `-dir`; `md-api -vault`, `md-search --vault` and `md-ai --vault` (default: current directory) find the existing database and fail with a clear message if the vault has not been indexed yet. An explicit `-db` / `--db` (or `MD_AI_DB_PATH` / `db_path` for `md-ai`) always wins, e.g. to keep using an existing `index.db`.
+`md-indexer` resolves it from `-dir`; `md-api -vault`, `md-search --vault`, `md-ai --vault`, and `md-mcp --vault` (default: current directory) find the existing database and fail with a clear message if the vault has not been indexed yet. An explicit `-db` / `--db` (or `MD_AI_DB_PATH` / `db_path` for `md-ai` / `md-mcp`) always wins, e.g. to keep using an existing `index.db`.
 
 Nothing inside the vault except `.md_indexer/` is ever written.
 
@@ -242,7 +247,36 @@ make api-run
 
 _(The exact specification is documented in the included `openapi.yaml` file)._
 
-### 4. Desktop App (`apps/desktop`)
+### 4. md-mcp (Model Context Protocol Server & Antigravity Plugin)
+
+`md-mcp` exposes an indexed vault over the **Model Context Protocol (JSON-RPC 2.0)** for AI agents (Antigravity `agy`, Claude Code, OpenCode). It opens the SQLite index strictly **read-only**, applies secret redaction (`contextbuilder.RedactSecrets`) to all returned vault content, loads `~/.config/md-indexer/ai.yaml` / `./md-ai.yaml` / `MD_AI_*` automatically, and keeps all diagnostic logs on `stderr`.
+
+```bash
+# Default: JSON-RPC 2.0 over Stdio (for local agent plugins)
+./bin/md-mcp --vault /path/to/obsidian/vault
+
+# Optional: Streamable HTTP (JSON-RPC 2.0 on /mcp + GET /health), bound to 127.0.0.1 by default
+./bin/md-mcp --vault /path/to/obsidian/vault --http --host 127.0.0.1 --port 8082
+```
+
+**Exposed MCP Tools (all read-only):**
+
+- `vault_stats`: Index counts (documents, sections, entities, links, embeddings) plus optional folder (`include_folders`) and tag (`include_tags`) facets for scope filtering.
+- `vault_search`: Fast SQLite FTS5 full-text search (no Ollama required) with redacted snippets.
+- `vault_retrieve`: Hybrid GraphRAG retrieval (FTS5 + local vector embeddings + graph) supporting `scope_paths` and `scope_tags`, returning ranked sources and snippets without calling a second LLM.
+- `vault_document`: Read an indexed document by `path` or wikilink `title`, with optional `section` heading extraction, `offset`/`max_chars` pagination, and secret redaction.
+- `vault_graph`: Traverse `graph` (outgoing dependencies), `impact` (incoming dependents), `backlinks`, `relations`, or `entity` details.
+- `vault_ask`: Optional grounded answer generated by the configured local Ollama model (or an explicitly selected cloud provider/model).
+
+**Install as an Antigravity (`agy`) Plugin:**
+
+```bash
+make install-agy-plugin VAULT=/path/to/your/vault
+```
+
+This builds and installs `md-mcp` into `~/.local/bin/md-mcp` and installs the plugin template from [`plugins/agy/md-vault/`](plugins/agy/md-vault/) into `~/.gemini/config/plugins/md-vault/` (`plugin.json`, `mcp_config.json`, `skills/md-vault/SKILL.md`, `rules/AGENTS.md`). Toggle it anytime with `agy plugin enable md-vault` / `agy plugin disable md-vault`.
+
+### 5. Desktop App (`apps/desktop`)
 
 A Tauri v2 + Angular + Spartan-ng desktop client: pick a vault folder, choose the generation and embedding model, and ask questions. It runs `md-indexer` and `md-api` as local sidecars (bound to `127.0.0.1`) and uses the vault's own database (`<vault>/.md_indexer/`, see "Database Location"); databases from earlier app versions are moved there once. Changing the vault, the embedding model or the `.env` file restarts the sidecars; the answer model is sent with each question (local Ollama models grouped by size, cloud models per provider, see "Cloud LLM Providers"). "geladen" marks local models that answer without a cold start (updated after each answer); "Modelle neu laden" refreshes the list without a restart; a saved model that is no longer available is reported (a missing answer model falls back to md-api's default local model, a missing embedding model is never changed automatically), and without a running Ollama the cloud models stay selectable. Cited sources open in an inline Markdown viewer; wikilinks navigate within the vault, and "Zurück"/"Schließen" return to the unchanged answer. Documents converted from an original file (frontmatter `source`, e.g. `source: "../All_about_Microservices.pdf"`) show that file in parentheses in source lists and search hits, and the viewer links "Originalquelle" to open it with the system's default application (document file types and http(s) URLs only). "Als Markdown exportieren" below an answer saves it with question, metadata, sources and knowledge gaps as a Markdown file (with a warning when the target is inside the open vault, where it would be indexed); "In Zwischenablage kopieren (Markdown)" copies the same text. 👍/👎 below an answer rates it, with an optional comment (see [evaluation](#evaluating-answer-quality-md-ai-eval)). Mermaid code blocks in answers and documents are shown as diagrams (try the mode "Antwort als Mermaid-Diagramm" of `docs/prompts.example.yaml`).
 
