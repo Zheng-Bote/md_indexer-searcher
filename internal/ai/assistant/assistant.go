@@ -567,12 +567,21 @@ func (a *Assistant) ask(
 // RetrieveOnly executes intent classification, query planning, hybrid retrieval, and context budgeting
 // without calling the LLM provider. Useful for fast (<50 ms) retrieval inspection and debugging.
 func (a *Assistant) RetrieveOnly(ctx context.Context, question string) (*model.Answer, error) {
+	return a.RetrieveOnlyWith(ctx, question, AskOptions{})
+}
+
+// RetrieveOnlyWith executes intent classification, query planning, hybrid retrieval, and context budgeting
+// with per-request scope and mode options without calling the LLM provider.
+func (a *Assistant) RetrieveOnlyWith(ctx context.Context, question string, opts AskOptions) (*model.Answer, error) {
+	if err := ValidateScope(opts.Scope); err != nil {
+		return nil, err
+	}
 	intent := a.classifier.Classify(question)
-	_, modeScope, err := a.mode("")
+	_, modeScope, err := a.mode(opts.ModeID)
 	if err != nil {
 		return nil, err
 	}
-	retrievalRes, err := a.retrieve(ctx, question, intent, a.scopes(modeScope, nil))
+	retrievalRes, err := a.retrieve(ctx, question, intent, a.scopes(modeScope, opts.Scope))
 	if err != nil {
 		return nil, fmt.Errorf("retrieval failed: %w", err)
 	}

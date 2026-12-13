@@ -12,6 +12,7 @@ import (
 
 	"github.com/md-indexer/internal/docsource"
 	"github.com/md-indexer/internal/entities"
+	"github.com/md-indexer/internal/vaultdb"
 	_ "modernc.org/sqlite"
 )
 
@@ -33,6 +34,26 @@ func NewSQLiteRepository(dsn string) (*SQLiteRepository, error) {
 	}
 	if err := migrate(db); err != nil {
 		return nil, err
+	}
+	return &SQLiteRepository{db: db}, nil
+}
+
+// NewReadOnlySQLiteRepository opens an existing SQLite index database strictly read-only
+// without running schema migrations or creating indexes.
+func NewReadOnlySQLiteRepository(path string) (*SQLiteRepository, error) {
+	dsn := path
+	if path != ":memory:" && !strings.HasPrefix(path, "file:") {
+		dsn = vaultdb.ReadOnlyDSN(path) + "&_pragma=busy_timeout(5000)"
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// sql.Open is lazy; verify readability immediately so missing or corrupt indexes fail fast.
+	var tables int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&tables); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot read index %s: %w", path, err)
 	}
 	return &SQLiteRepository{db: db}, nil
 }
