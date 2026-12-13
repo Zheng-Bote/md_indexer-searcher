@@ -30,7 +30,7 @@
   - [1. md-indexer (File Watcher & Indexer)](#1-md-indexer-file-watcher-indexer)
   - [2. md-search (CLI Explorer)](#2-md-search-cli-explorer)
   - [3. md-api (REST API)](#3-md-api-rest-api)
-  - [4. md-mcp (Model Context Protocol Server & Antigravity Plugin)](#4-md-mcp-model-context-protocol-server--antigravity-plugin)
+  - [4. md-mcp (Model Context Protocol Server & Antigravity Plugin)](#4-md-mcp-model-context-protocol-server-antigravity-plugin)
   - [5. Desktop App (`apps/desktop`)](#5-desktop-app-appsdesktop)
 - [Example Use Case & Walkthrough](#example-use-case-walkthrough)
   - [1. Build All Binaries](#1-build-all-binaries)
