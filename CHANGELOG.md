@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **MCP Server (`md-mcp`) & Antigravity (`agy`) Plugin (`#128`):** Added a read-only Model Context Protocol (JSON-RPC 2.0) server (`cmd/md-mcp`, `internal/mcp`) built on the official Go SDK (`github.com/modelcontextprotocol/go-sdk`), supporting Stdio (default, logs strictly to `stderr`) and optional Streamable HTTP (`--http`, bound to `127.0.0.1:8082` by default with localhost DNS-rebinding and cross-origin protection). Exposes `vault_stats`, `vault_search`, `vault_retrieve`, `vault_document` (with section extraction, pagination, and secret redaction), `vault_graph`, and `vault_ask`. Opens SQLite strictly read-only (`repository.NewReadOnlySQLiteRepository`) without migrations and ships a ready-to-install `agy` plugin template in `plugins/agy/md-vault/` (`make install-agy-plugin VAULT=...`).
 
+### Fixed
+- **Original source files reported as missing for Obsidian wikilink `source` values:** `source: "[[book.epub]]"` (also `![[...]]`, `[[path|alias]]`, and `[[path#page]]`/heading suffixes) is now normalized before resolving the file, so existing originals report `exists: true` and `openable` correctly while the raw frontmatter value is preserved. No re-indexing is needed because resolution happens at read time.
+
 ## [v0.8.1] - 2026-12-03
 
 ### Fixed

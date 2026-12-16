@@ -229,7 +229,7 @@ make api-run
 - `GET /api/stats`: Counts of indexed documents, embeddable sections, resolved entities, links, and section embeddings for the active embedding model
 - `GET /api/documents/{name}`: Load a specific document
 - `GET /api/document?path=...` or `?title=...&from=...`: Original Markdown of an indexed document plus its resolved wikilinks (served from the index, never from disk)
-- Documents with a `source` frontmatter attribute (original PDF/EPUB/… file or URL, relative to the Markdown file) carry a resolved `source` object (`name`, `path`|`url`, `exists`, `openable`) in `/api/document`, `/api/search` hits and AI answer citations; md-api only checks the file's existence and never serves it
+- Documents with a `source` frontmatter attribute (original PDF/EPUB/… file or URL, relative to the Markdown file; Obsidian wikilinks such as `source: "[[book.epub]]"` including `![[...]]`, `|alias` and `#page`/heading suffixes are normalized) carry a resolved `source` object (`name`, `path`|`url`, `exists`, `openable`) in `/api/document`, `/api/search` hits and AI answer citations; md-api only checks the file's existence and never serves it
 - `GET /api/entities/{name}`: Load an extracted entity (type + properties)
 - `GET /api/backlinks/{name}`: Find documents that link to `{name}`
 - `GET /api/impact/{name}`: Recursive impact analysis for an entity

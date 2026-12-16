@@ -41,7 +41,7 @@ func Resolve(docPath, raw string) *entities.DocumentSource {
 		return nil
 	}
 	src := &entities.DocumentSource{Raw: raw}
-	raw = unquote(raw)
+	raw = stripWikilink(unquote(raw))
 
 	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		src.URL = raw
@@ -74,4 +74,25 @@ func unquote(s string) string {
 		return strings.TrimSpace(s[1 : len(s)-1])
 	}
 	return s
+}
+
+// stripWikilink extracts the target from an Obsidian wikilink such as "[[book.epub|Alias]]" or
+// "![[books/book.pdf#page=2]]". Plain values are returned unchanged.
+func stripWikilink(s string) string {
+	s = strings.TrimSpace(s)
+	switch {
+	case strings.HasPrefix(s, "![[") && strings.HasSuffix(s, "]]"):
+		s = s[3 : len(s)-2]
+	case strings.HasPrefix(s, "[[") && strings.HasSuffix(s, "]]"):
+		s = s[2 : len(s)-2]
+	default:
+		return s
+	}
+	if idx := strings.Index(s, "|"); idx >= 0 {
+		s = s[:idx]
+	}
+	if idx := strings.Index(s, "#"); idx >= 0 {
+		s = s[:idx]
+	}
+	return strings.TrimSpace(s)
 }

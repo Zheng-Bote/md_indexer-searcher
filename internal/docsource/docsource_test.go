@@ -41,6 +41,13 @@ func TestResolve(t *testing.T) {
 		{"url without path", "https://example.org", "example.org", "", "https://example.org", true, true},
 		{"quoted inside value (Obsidian)", `"../../All_about_Microservices.pdf"`, "All_about_Microservices.pdf", filepath.Join(root, "All_about_Microservices.pdf"), "", true, true},
 		{"single-quoted url", `'https://example.org/a.pdf'`, "a.pdf", "", "https://example.org/a.pdf", true, true},
+		{"wikilink same folder", "[[local.epub]]", "local.epub", filepath.Join(vault, "books", "local.epub"), "", true, true},
+		{"wikilink relative outside vault with alias", "[[../../All_about_Microservices.pdf|Manual]]", "All_about_Microservices.pdf", filepath.Join(root, "All_about_Microservices.pdf"), "", true, true},
+		{"wikilink embed", "![[local.epub]]", "local.epub", filepath.Join(vault, "books", "local.epub"), "", true, true},
+		{"wikilink heading", "[[local.epub#page=2]]", "local.epub", filepath.Join(vault, "books", "local.epub"), "", true, true},
+		{"wikilink quoted inside value", `"[[../../All_about_Microservices.pdf]]"`, "All_about_Microservices.pdf", filepath.Join(root, "All_about_Microservices.pdf"), "", true, true},
+		{"wikilink missing file", "[[missing.pdf]]", "missing.pdf", filepath.Join(vault, "books", "missing.pdf"), "", false, false},
+		{"wikilink url", "[[https://example.org/books/ms.pdf]]", "ms.pdf", "", "https://example.org/books/ms.pdf", true, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
